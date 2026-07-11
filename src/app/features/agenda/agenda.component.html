@@ -41,6 +41,18 @@
   </div>
 </div>
 
+<!-- Filtro por día -->
+<div *ngIf="!loading && activeDays.length > 1" class="day-filter-row">
+  <button class="day-chip" [class.active]="dayFilter === null" (click)="setDayFilter(null)">Todos</button>
+  <button *ngFor="let d of activeDays"
+          class="day-chip"
+          [class.active]="dayFilter === d"
+          (click)="setDayFilter(d)">
+    Día {{ d }}
+    <span class="day-chip-count">{{ billCountForDay(d) }}</span>
+  </button>
+</div>
+
 <!-- Lista -->
 <div *ngIf="loading" class="spinner"></div>
 

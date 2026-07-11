@@ -17,6 +17,7 @@ export class IncomesComponent implements OnInit {
   loading = true;
   incomes: Income[]     = [];
   categories: Category[] = [];
+  bankBalance: { bank: string; total: number }[] = [];
   showModal    = false;
   editingId: string | null = null;
   saving       = false;
@@ -71,17 +72,20 @@ export class IncomesComponent implements OnInit {
     }).subscribe(({ incomes, categories }) => {
       this.incomes    = incomes;
       this.categories = categories;
+      this.computeBankBalance();
       this.loading    = false;
     });
   }
 
-  get bankBalance(): { bank: string; total: number }[] {
+  private computeBankBalance(): void {
     const map = new Map<string, number>();
     for (const i of this.incomes) {
       const b = i.bank?.trim() || 'Sin banco';
       map.set(b, (map.get(b) ?? 0) + i.amount);
     }
-    return Array.from(map.entries()).map(([bank, total]) => ({ bank, total })).sort((a, b) => b.total - a.total);
+    this.bankBalance = Array.from(map.entries())
+      .map(([bank, total]) => ({ bank, total }))
+      .sort((a, b) => b.total - a.total);
   }
 
   private buildForm(inc?: Income): void {
@@ -112,7 +116,11 @@ export class IncomesComponent implements OnInit {
 
   loadIncomes(): void {
     this.loading = true;
-    this.incomesService.getAll(this.year, this.month).subscribe(data => { this.incomes = data; this.loading = false; });
+    this.incomesService.getAll(this.year, this.month).subscribe(data => {
+      this.incomes = data;
+      this.computeBankBalance();
+      this.loading = false;
+    });
   }
 
   openNew(): void    { this.editingId = null; this.buildForm(); this.showQuickCat = false; this.showModal = true; }
