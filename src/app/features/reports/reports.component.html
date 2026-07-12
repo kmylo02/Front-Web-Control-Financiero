@@ -28,6 +28,14 @@
     </div>
   </div>
 
+  <!-- Navegador de mes para comparativa -->
+  <div class="month-nav card mb-16">
+    <button class="btn btn-ghost btn-icon" (click)="changeMonth(-1)">‹</button>
+    <span class="month-label">{{ monthName }} {{ year }}</span>
+    <button class="btn btn-ghost btn-icon" (click)="changeMonth(1)">›</button>
+    <span *ngIf="loadingComparison" class="spinner-inline"></span>
+  </div>
+
   <!-- Balance mes actual -->
   <div *ngIf="comparison" class="card mb-16 balance-highlight">
     <h3 class="section-title">Balance {{ monthName }} {{ year }}</h3>

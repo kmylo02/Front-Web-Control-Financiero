@@ -1,5 +1,15 @@
 .section-title { font-size: 15px; font-weight: 600; margin-bottom: 16px; }
 
+.month-nav {
+  display: flex; align-items: center; justify-content: center; gap: 24px; padding: 10px 24px;
+  .month-label { font-weight: 600; font-size: 16px; min-width: 160px; text-align: center; }
+}
+.spinner-inline {
+  width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--primary);
+  border-radius: 50%; animation: spin .7s linear infinite; display: inline-block;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
 .compare-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

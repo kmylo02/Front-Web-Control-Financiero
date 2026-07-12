@@ -17,11 +17,13 @@ export class ReportsComponent implements OnInit, OnDestroy {
   @ViewChild('lineCanvas', { static: false }) lineCanvasRef?: ElementRef<HTMLCanvasElement>;
   @ViewChild('barCanvas',  { static: false }) barCanvasRef?:  ElementRef<HTMLCanvasElement>;
 
-  loading   = true;
-  today     = new Date();
-  year      = this.today.getFullYear();
-  month     = this.today.getMonth() + 1;
-  monthName = MONTH_NAMES[this.month - 1];
+  loading            = true;
+  loadingComparison  = false;
+  today              = new Date();
+  year               = this.today.getFullYear();
+  month              = this.today.getMonth() + 1;
+
+  get monthName() { return MONTH_NAMES[this.month - 1]; }
 
   yearly:     YearlySummary   | null = null;
   comparison: MonthComparison | null = null;
@@ -32,7 +34,22 @@ export class ReportsComponent implements OnInit, OnDestroy {
 
   constructor(private reportsService: ReportsService) {}
 
-  ngOnInit(): void {
+  ngOnInit(): void { this.loadAll(); }
+
+  ngOnDestroy(): void {
+    this.lineChart?.destroy();
+    this.barChart?.destroy();
+  }
+
+  changeMonth(dir: number): void {
+    this.month += dir;
+    if (this.month > 12) { this.month = 1; this.year++; this.loadAll(); }
+    else if (this.month < 1) { this.month = 12; this.year--; this.loadAll(); }
+    else { this.loadComparison(); }
+  }
+
+  private loadAll(): void {
+    this.loading = true;
     forkJoin({
       yearly:     this.reportsService.getYearly(this.year),
       comparison: this.reportsService.compareMonths(this.year, this.month),
@@ -47,9 +64,12 @@ export class ReportsComponent implements OnInit, OnDestroy {
     });
   }
 
-  ngOnDestroy(): void {
-    this.lineChart?.destroy();
-    this.barChart?.destroy();
+  private loadComparison(): void {
+    this.loadingComparison = true;
+    this.reportsService.compareMonths(this.year, this.month).subscribe({
+      next: (comparison) => { this.comparison = comparison; this.loadingComparison = false; },
+      error: () => { this.loadingComparison = false; },
+    });
   }
 
   private buildCharts(yearly: YearlySummary, yearComp: any): void {

@@ -50,6 +50,7 @@
             <div class="d-flex align-center gap-8">
               <div class="cat-dot" [style.background]="getCatColor(exp)"></div>
               {{ exp.description }}
+              <span *ngIf="isHormiga(exp)" class="badge badge-warning hormiga-badge" title="Gasto hormiga">🐜</span>
             </div>
           </td>
           <td>{{ getCatName(exp) }}</td>

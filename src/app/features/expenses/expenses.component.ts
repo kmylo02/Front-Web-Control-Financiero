@@ -127,6 +127,7 @@ export class ExpensesComponent implements OnInit {
 
   getCatName(exp: Expense): string  { return typeof exp.categoryId === 'object' ? (exp.categoryId as any).name : ''; }
   getCatColor(exp: Expense): string { return typeof exp.categoryId === 'object' ? (exp.categoryId as any).color : '#6366f1'; }
+  isHormiga(exp: Expense): boolean  { return this.getCatName(exp).toLowerCase().includes('hormiga'); }
   formatCurrency(val: number): string {
     return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(val);
   }
