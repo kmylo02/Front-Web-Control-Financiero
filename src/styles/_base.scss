@@ -1,0 +1,111 @@
+// Reset y tipografía base.
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  font-family: var(--cf-font-body);
+  font-size: 15px;
+  line-height: 1.5;
+  background: var(--cf-ground);
+  color: var(--cf-text);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+// Evita que el scroll de fondo se mueva con un modal u hoja abierta.
+body.cf-scroll-locked {
+  overflow: hidden;
+}
+
+h1,
+h2,
+h3,
+.cf-display {
+  font-family: var(--cf-font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: var(--cf-positive);
+}
+
+// Foco visible único para toda la app (§1).
+:focus-visible {
+  outline: 3px solid var(--cf-focus);
+  outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.cf-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+// Contenedor de página (§1): 1360px con margen fluido.
+.cf-container {
+  width: 100%;
+  max-width: var(--cf-container);
+  margin-inline: auto;
+  padding-inline: max(var(--cf-gutter), var(--cf-safe-left)) max(var(--cf-gutter), var(--cf-safe-right));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

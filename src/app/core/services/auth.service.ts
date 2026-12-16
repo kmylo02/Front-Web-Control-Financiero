@@ -1,15 +1,18 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, tap } from 'rxjs';
 import { Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { AuthResponse, User } from '../models';
+import { ThemeService } from './theme.service';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly base = `${environment.apiUrl}/auth`;
   private currentUserSubject = new BehaviorSubject<User | null>(this.loadUser());
   currentUser$ = this.currentUserSubject.asObservable();
+
+  private readonly theme = inject(ThemeService);
 
   constructor(private http: HttpClient, private router: Router) {}
 
@@ -44,6 +47,7 @@ export class AuthService {
     localStorage.setItem('access_token', res.access_token);
     localStorage.setItem('user', JSON.stringify(res.user));
     this.currentUserSubject.next(res.user);
+    this.theme.adopt(res.user.themePreference);
   }
 
   private loadUser(): User | null {

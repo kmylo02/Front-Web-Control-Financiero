@@ -158,11 +158,13 @@ export class AgendaComponent implements OnInit {
   }
 
   async copyToNextMonth(): Promise<void> {
-    const ok = await this.dialog.confirm(
-      '¿Copiar al siguiente mes?',
-      'Solo se copiarán los pagos marcados como recurrentes.',
-      'Copiar',
-    );
+    // TODO(Fase 5): títulos y textos de confirmación según la tabla de §4.
+    const ok = await this.dialog.confirm({
+      title: '¿Copiar al siguiente mes?',
+      text: 'Solo se copiarán los pagos marcados como recurrentes.',
+      confirmText: 'Copiar',
+      tone: 'primary', // no destruye nada: sin rojo ni papelera
+    });
     if (!ok) return;
     this.billItemsService.copyToNextMonth(this.year, this.month).subscribe(() => {
       this.dialog.success('Pagos copiados', 'Los recurrentes del mes fueron copiados al siguiente mes.');

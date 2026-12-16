@@ -1,0 +1,133 @@
+// Tokens de diseño (DESIGN_HANDOFF §1). Los componentes usan solo estas variables:
+// ningún color fijo fuera de este archivo. El tema oscuro se activa con
+// <html data-theme="dark">, que fija el script de index.html antes del primer pintado.
+
+:root {
+  color-scheme: light;
+
+  // Superficies
+  --cf-ground: #eef0ea;
+  --cf-surface: #ffffff;
+  --cf-surface-muted: #f6f7f3;
+  --cf-surface-raised: #10201b; // barra superior, tarjetas destacadas
+  --cf-line: #e6eae3;
+  --cf-border: #cbd3cc;
+  --cf-segment-bg: #eef0ea;
+  --cf-segment-on: #ffffff;
+  --cf-hover: #e4e8e1;
+  --cf-row-active: #eef0ea;
+  --cf-switch-on: #12a06a;
+  --cf-switch-off: #b7c0b9;
+  --cf-switch-thumb: #ffffff;
+  --cf-shadow-thumb: 0 1px 3px rgba(16, 32, 27, 0.25);
+
+  // Texto
+  --cf-text: #10201b;
+  --cf-text-2: #4a5a54;
+  --cf-text-3: #5b6b65;
+  --cf-on-raised: #f2f5f0;
+  --cf-on-raised-2: #b9c7c0;
+
+  // Acento y estados (texto / fondo)
+  --cf-ink: #10201b;
+  --cf-mint: #3ddc97;
+  --cf-positive: #0b6b4a;
+  --cf-positive-bg: #e8f5ee;
+  --cf-positive-strong: #064a33;
+  --cf-warning: #93370d;
+  --cf-warning-bg: #fff4e5;
+  --cf-danger: #b42318;
+  --cf-danger-bg: #fdf1ef;
+  --cf-danger-on-raised: #ffb4a8;
+  --cf-notify-dot: #ff6b5b;
+
+  // Botones
+  --cf-btn-primary-bg: #10201b;
+  --cf-btn-primary-fg: #ffffff;
+  --cf-btn-primary-hover: #1c3a31;
+  --cf-btn-primary-icon: #3ddc97;
+  // Los botones destructivos conservan el rojo sólido en ambos temas.
+  --cf-btn-danger-bg: #b42318;
+  --cf-btn-danger-hover: #912018;
+  --cf-btn-warning-bg: #93370d;
+  --cf-btn-warning-hover: #7a2d0a;
+
+  // Gráficos
+  --cf-chart-expense: #10201b;
+  --cf-chart-income: #3ddc97;
+
+  // Capas
+  --cf-backdrop: rgba(16, 32, 27, 0.55);
+  --cf-shadow-overlay: 0 30px 80px rgba(0, 0, 0, 0.35);
+  --cf-shadow-menu: 0 18px 50px rgba(16, 32, 27, 0.22);
+  --cf-shadow-segment: 0 1px 3px rgba(16, 32, 27, 0.12);
+
+  // Tipografía
+  --cf-font-display: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', system-ui, sans-serif;
+  --cf-font-body: 'Geist Variable', 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  // Forma
+  --cf-radius-card: 18px;
+  --cf-radius-panel: 22px;
+  --cf-radius-sheet: 26px;
+  --cf-radius-control: 12px;
+  --cf-radius-pill: 99px;
+  --cf-control-h: 48px;
+  --cf-tap: 44px;
+
+  // Capas (de abajo hacia arriba). Los modales viejos de _legacy.scss van debajo de
+  // los diálogos nuevos para que una confirmación nunca quede tapada.
+  --cf-z-nav: 40;
+  --cf-z-legacy-modal: 50;
+  --cf-z-dialog: 60;
+  --cf-z-toast: 80;
+  --cf-z-skip: 100;
+
+  // Foco
+  --cf-focus: #3ddc97;
+
+  // Diseño de página
+  --cf-container: 1360px;
+  --cf-gutter: clamp(16px, 3vw, 40px);
+  --cf-topnav-h: 68px;
+  --cf-mobilenav-h: 72px;
+  --cf-safe-top: env(safe-area-inset-top, 0px);
+  --cf-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --cf-safe-left: env(safe-area-inset-left, 0px);
+  --cf-safe-right: env(safe-area-inset-right, 0px);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --cf-ground: #0b1512;
+  --cf-surface: #15231f;
+  --cf-surface-muted: #1a2a25;
+  --cf-surface-raised: #1a2e28;
+  --cf-line: #22342e;
+  --cf-border: #33473f;
+  --cf-segment-bg: #0b1512;
+  --cf-segment-on: #22342e;
+  --cf-hover: #22342e;
+  --cf-row-active: #0b1512;
+  --cf-switch-off: #4a5d55;
+
+  --cf-text: #e8eeea;
+  --cf-text-2: #a9b8b1;
+  --cf-text-3: #93a39c;
+
+  --cf-positive: #5be0a6;
+  --cf-positive-bg: #123a2a;
+  --cf-positive-strong: #5be0a6;
+  --cf-warning: #ffb866;
+  --cf-warning-bg: #3a2a12;
+  --cf-danger: #ff8a7a;
+  --cf-danger-bg: #3a1c18;
+
+  --cf-btn-primary-bg: #3ddc97;
+  --cf-btn-primary-fg: #0b1512;
+  --cf-btn-primary-hover: #5be0a6;
+  --cf-btn-primary-icon: #0b1512;
+
+  --cf-chart-expense: #c9d4ce;
+}

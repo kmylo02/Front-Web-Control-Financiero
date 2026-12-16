@@ -1,0 +1,331 @@
+// Controles nativos con el estilo del rediseño. Se aplican como clases sobre
+// <button>, <a>, <input>, <select>: así conservan toda la accesibilidad nativa.
+
+// ── Botones ─────────────────────────────────────────────────────────────
+.cf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--cf-tap);
+  height: var(--cf-control-h);
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: var(--cf-radius-control);
+  font-family: var(--cf-font-body);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+
+  &:disabled,
+  &[aria-disabled='true'] {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  svg {
+    flex: none;
+  }
+}
+
+.cf-btn--sm {
+  height: var(--cf-tap);
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+.cf-btn--lg {
+  height: 52px;
+  font-size: 16px;
+}
+
+.cf-btn--block {
+  width: 100%;
+}
+
+.cf-btn--primary {
+  background: var(--cf-btn-primary-bg);
+  color: var(--cf-btn-primary-fg);
+
+  .cf-btn__icon {
+    color: var(--cf-btn-primary-icon);
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--cf-btn-primary-hover);
+  }
+}
+
+.cf-btn--secondary {
+  background: var(--cf-surface);
+  border-color: var(--cf-border);
+  color: var(--cf-text);
+
+  &:hover:not(:disabled) {
+    background: var(--cf-hover);
+  }
+}
+
+.cf-btn--ghost {
+  background: transparent;
+  color: var(--cf-text);
+
+  &:hover:not(:disabled) {
+    background: var(--cf-hover);
+  }
+}
+
+.cf-btn--danger {
+  background: var(--cf-btn-danger-bg);
+  color: #ffffff;
+
+  &:hover:not(:disabled) {
+    background: var(--cf-btn-danger-hover);
+  }
+}
+
+.cf-btn--warning {
+  background: var(--cf-btn-warning-bg);
+  color: #ffffff;
+
+  &:hover:not(:disabled) {
+    background: var(--cf-btn-warning-hover);
+  }
+}
+
+// Botón solo con ícono: siempre con aria-label en la plantilla.
+.cf-icon-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--cf-tap);
+  height: var(--cf-tap);
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--cf-text-2);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--cf-hover);
+    color: var(--cf-text);
+  }
+}
+
+// ── Campos ──────────────────────────────────────────────────────────────
+.cf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cf-label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--cf-text);
+
+  .cf-label__hint {
+    font-weight: 400;
+    color: var(--cf-text-3);
+  }
+}
+
+.cf-input,
+.cf-select,
+.cf-textarea {
+  width: 100%;
+  min-width: 0;
+  height: var(--cf-control-h);
+  padding: 0 14px;
+  border: 1.5px solid var(--cf-border);
+  border-radius: var(--cf-radius-control);
+  background: var(--cf-surface);
+  color: var(--cf-text);
+  // 16px evita el zoom automático de iOS al enfocar.
+  font-size: 16px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+
+  &::placeholder {
+    color: var(--cf-text-3);
+  }
+
+  &:focus,
+  &:focus-visible {
+    outline: none;
+    border-color: var(--cf-text);
+    box-shadow: 0 0 0 4px rgba(61, 220, 151, 0.28);
+  }
+
+  &[aria-invalid='true'] {
+    border-color: var(--cf-danger);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+.cf-select {
+  padding-right: 36px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235B6B65' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+
+.cf-textarea {
+  height: auto;
+  min-height: 96px;
+  padding: 12px 14px;
+  resize: vertical;
+}
+
+// Monto: prefijo $, cifra grande y teclado numérico (inputmode en la plantilla).
+.cf-amount {
+  position: relative;
+  display: flex;
+
+  &__prefix {
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 22px;
+    color: var(--cf-text-3);
+    pointer-events: none;
+  }
+
+  .cf-input {
+    height: 60px;
+    padding-left: 34px;
+    border-radius: 14px;
+    font-family: var(--cf-font-display);
+    font-weight: 700;
+    font-size: 26px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.cf-field-error {
+  font-size: 13px;
+  color: var(--cf-danger);
+}
+
+// ── Chips de filtro (aria-pressed) ─────────────────────────────────────
+.cf-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  // Deja ver el foco de los chips de los extremos.
+  padding: 4px;
+  margin: -4px;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.cf-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--cf-tap);
+  padding: 0 14px;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius-pill);
+  background: var(--cf-surface);
+  color: var(--cf-text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &[aria-pressed='true'] {
+    border-color: var(--cf-btn-primary-bg);
+    background: var(--cf-btn-primary-bg);
+    color: var(--cf-btn-primary-fg);
+  }
+}
+
+// ── Tarjetas ────────────────────────────────────────────────────────────
+.cf-card {
+  background: var(--cf-surface);
+  border-radius: var(--cf-radius-panel);
+  padding: clamp(16px, 2.2vw, 22px);
+  min-width: 0;
+}
+
+// Contenedor con scroll horizontal propio para tablas y gráficos anchos (§7).
+.cf-scroll-x {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+// ── Contenido proyectado en <cf-dialog> ─────────────────────────────────
+.cf-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 4px;
+
+  // En la hoja inferior los botones ocupan todo el ancho; la acción principal arriba.
+  @media (max-width: 767.98px) {
+    flex-direction: column-reverse;
+
+    .cf-btn {
+      width: 100%;
+      height: 52px;
+      font-size: 16px;
+    }
+  }
+}
+
+.cf-dialog-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--cf-danger-bg);
+  color: var(--cf-danger);
+
+  &--primary {
+    background: var(--cf-positive-bg);
+    color: var(--cf-positive);
+  }
+
+  &--warning {
+    background: var(--cf-warning-bg);
+    color: var(--cf-warning);
+  }
+}
+
+// Resumen del elemento afectado dentro de una confirmación.
+.cf-dialog-detail {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--cf-radius-control);
+  background: var(--cf-surface-muted);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
