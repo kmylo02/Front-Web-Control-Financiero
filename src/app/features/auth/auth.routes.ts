@@ -12,5 +12,16 @@ export const AUTH_ROUTES: Routes = [
     canActivate: [NoAuthGuard],
     loadComponent: () => import('./register/register.component').then(m => m.RegisterComponent),
   },
+  // Sin NoAuthGuard: el enlace del correo debe abrirse aunque haya una sesión iniciada.
+  {
+    path: 'forgot-password',
+    loadComponent: () =>
+      import('./forgot-password/forgot-password.component').then(m => m.ForgotPasswordComponent),
+  },
+  {
+    path: 'reset-password',
+    loadComponent: () =>
+      import('./reset-password/reset-password.component').then(m => m.ResetPasswordComponent),
+  },
   { path: '', redirectTo: 'login', pathMatch: 'full' },
 ];

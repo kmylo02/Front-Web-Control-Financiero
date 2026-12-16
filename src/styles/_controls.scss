@@ -329,3 +329,125 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+// ── Pantallas de acceso (login, registro, recuperación) ────────────────
+.cf-auth-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cf-auth-title {
+  margin: 0;
+  font-family: var(--cf-font-display);
+  font-weight: 700;
+  font-size: clamp(30px, 8vw, 40px);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  // Recibe el foco al cambiar de paso (tabindex="-1"): sin anillo, el texto ya anuncia el cambio.
+  &:focus {
+    outline: none;
+  }
+}
+
+.cf-auth-lead {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--cf-text-2);
+}
+
+.cf-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.cf-auth-alt {
+  margin: 0;
+  font-size: 15px;
+  color: var(--cf-text-2);
+  text-align: center;
+}
+
+.cf-link {
+  color: var(--cf-positive-strong);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 6px;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+/** Aviso de error del formulario (respuesta del servidor), con texto además del color. */
+.cf-form-alert {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--cf-radius-control);
+  background: var(--cf-danger-bg);
+  color: var(--cf-danger);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.cf-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: var(--cf-tap);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--cf-text-2);
+  cursor: pointer;
+
+  input {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    margin: 0;
+    // Primario del tema: tinta en claro, menta en oscuro (con la marca visible en ambos).
+    accent-color: var(--cf-btn-primary-bg);
+  }
+}
+
+.cf-status-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--cf-positive-bg);
+  color: var(--cf-positive-strong);
+
+  &--warning {
+    background: var(--cf-warning-bg);
+    color: var(--cf-warning);
+  }
+}
+
+.cf-meter {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+
+  span {
+    height: 5px;
+    border-radius: 3px;
+    background: var(--cf-line);
+  }
+
+  &--weak span:nth-child(-n + 1) {
+    background: var(--cf-danger);
+  }
+
+  &--fair span:nth-child(-n + 2) {
+    background: var(--cf-warning);
+  }
+
+  &--strong span {
+    background: var(--cf-positive);
+  }
+}
