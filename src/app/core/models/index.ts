@@ -29,6 +29,11 @@ export interface Category {
   icon: string;
   color: string;
   isDefault: boolean;
+  /** Las categorías no se borran: se inactivan. Ausente en datos anteriores a la migración = activa. */
+  isActive?: boolean;
+  inactivatedAt?: string | null;
+  /** Movimientos que la usan (solo en GET /categories). */
+  usageCount?: number;
 }
 
 export interface Expense {

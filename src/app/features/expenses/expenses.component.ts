@@ -66,7 +66,7 @@ export class ExpensesComponent implements OnInit {
     this.buildForm();
     forkJoin({
       expenses:   this.expensesService.getAll(this.year, this.month),
-      categories: this.categoriesService.getAll('expense'),
+      categories: this.categoriesService.getActive('expense'),
     }).subscribe(({ expenses, categories }) => {
       this.expenses   = expenses;
       this.categories = categories;

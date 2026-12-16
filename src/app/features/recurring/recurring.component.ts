@@ -94,7 +94,7 @@ export class RecurringComponent implements OnInit {
     forkJoin({
       all:     this.recurringService.getAll(),
       pending: this.recurringService.getPending(),
-      cats:    this.categoriesService.getAll(),
+      cats:    this.categoriesService.getActive(),
       bills:   this.billItemsService.getByMonth(this.currentYear, this.currentMonth),
     }).subscribe(({ all, pending, cats, bills }) => {
       this.recurrents     = all;

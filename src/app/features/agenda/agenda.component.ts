@@ -79,7 +79,7 @@ export class AgendaComponent implements OnInit {
 
   ngOnInit(): void {
     this.buildForm();
-    this.categoriesService.getAll().subscribe(cats => { this.categories = cats; });
+    this.categoriesService.getActive().subscribe(cats => { this.categories = cats; });
     this.load();
   }
 
