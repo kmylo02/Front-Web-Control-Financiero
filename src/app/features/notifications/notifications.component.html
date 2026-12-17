@@ -1,0 +1,103 @@
+<header class="head">
+  <div class="head__text">
+    <h1 class="head__title">Notificaciones</h1>
+    <p class="head__lead" role="status">{{ lead() }}</p>
+  </div>
+  <button type="button" class="cf-btn cf-btn--secondary" [disabled]="busyAll() || unreadTotal() === 0" (click)="markAll()">
+    <cf-icon name="check" [size]="18" [strokeWidth]="2" />
+    Marcar todo como leído
+  </button>
+</header>
+
+<div class="layout">
+  <section class="cf-card panel" aria-labelledby="nf-h">
+    <div class="panel__top">
+      <h2 id="nf-h" #listHeading class="panel__title" tabindex="-1">Avisos</h2>
+      <cf-segmented label="Filtrar avisos" [options]="filterOptions()" [value]="filter()" (valueChange)="pickFilter($event)" />
+    </div>
+
+    @if (loading()) {
+      <p class="state" role="status">Cargando…</p>
+    } @else if (loadFailed()) {
+      <cf-empty-state icon="alert-circle" heading="No pudimos cargar tus notificaciones" text="Revisa tu conexión e intenta de nuevo.">
+        <button type="button" class="cf-btn cf-btn--secondary" (click)="load()">Reintentar</button>
+      </cf-empty-state>
+    } @else if (groups().length === 0) {
+      <cf-empty-state
+        icon="bell"
+        [heading]="filter() === 'unread' ? 'No tienes avisos sin leer' : 'Aún no tienes notificaciones'"
+        text="Te avisaremos de pagos próximos o vencidos, de tu presupuesto y de tus recurrentes."
+      />
+    } @else {
+      @for (group of groups(); track group.key) {
+        <section class="group" [attr.aria-label]="group.label">
+          <h3 class="group__title">{{ group.label }}</h3>
+          <ul class="items">
+            @for (n of group.items; track n._id) {
+              <li class="item" [class.item--unread]="!n.read">
+                <span class="item__icon item__icon--{{ info(n.type).tone }}" aria-hidden="true">
+                  <cf-icon [name]="info(n.type).icon" [size]="20" />
+                </span>
+                <div class="item__body">
+                  <p class="item__title">
+                    <span class="cf-sr-only">{{ typeLabel(n.type) }}. {{ n.read ? 'Leída. ' : 'Sin leer. ' }}</span>
+                    {{ n.title }}
+                  </p>
+                  <p class="item__text">{{ n.message }}</p>
+                  <div class="item__foot">
+                    <time class="item__time" [attr.datetime]="n.createdAt">{{ time(n) }}</time>
+                    @if (action(n); as a) {
+                      <a class="cf-link item__act" [routerLink]="a.path" (click)="markRead(n, false)">{{ a.label }}</a>
+                    }
+                    @if (!n.read) {
+                      <button type="button" class="item__read" [disabled]="busyIds().has(n._id)" (click)="markRead(n)">
+                        Marcar como leída
+                      </button>
+                    }
+                  </div>
+                </div>
+                @if (!n.read) {
+                  <span class="item__dot" aria-hidden="true"></span>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    }
+  </section>
+
+  <section class="cf-card prefs" aria-labelledby="nf-prefs">
+    <h2 id="nf-prefs" class="panel__title">Preferencias</h2>
+    @if (prefs(); as p) {
+      <ul class="prefs__list">
+        @for (row of prefRows; track row.key) {
+          <li class="pref">
+            <div class="pref__text">
+              <span class="pref__label">{{ row.label }}</span>
+              <span class="pref__hint">{{ row.hint }}</span>
+            </div>
+            <cf-switch [label]="row.label" [checked]="p[row.key]" [disabled]="prefBusy()" (changed)="setPref(row.key, $event)" />
+          </li>
+        }
+      </ul>
+      <div class="days" [class.days--off]="!p.due">
+        <cf-segmented
+          label="Anticipación de los pagos próximos"
+          block
+          [options]="dueOptions"
+          [value]="'' + p.dueDaysBefore"
+          (valueChange)="setDueDays($event)"
+        />
+        <p class="pref__hint">Con cuántos días de anticipación te avisamos de un pago próximo.</p>
+      </div>
+    } @else if (prefsFailed()) {
+      <p class="state" role="status">
+        No pudimos cargar tus preferencias.
+        <button type="button" class="cf-link" (click)="loadPrefs()">Reintentar</button>
+      </p>
+    } @else {
+      <p class="state" role="status">Cargando…</p>
+    }
+  </section>
+</div>

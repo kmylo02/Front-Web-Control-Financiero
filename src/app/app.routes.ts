@@ -56,6 +56,11 @@ export const APP_ROUTES: Routes = [
         loadComponent: () => import('./features/categories/categories.component').then(m => m.CategoriesComponent),
       },
       {
+        path: 'notifications',
+        loadComponent: () =>
+          import('./features/notifications/notifications.component').then(m => m.NotificationsComponent),
+      },
+      {
         path: 'agenda',
         loadComponent: () => import('./features/agenda/agenda.component').then(m => m.AgendaComponent),
       },

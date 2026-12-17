@@ -150,14 +150,7 @@ export interface MonthComparison {
   changes: { expensesVsPreviousMonth: number | null; expensesVsLastYear: number | null };
 }
 
-export interface Notification {
-  _id: string;
-  type: string;
-  title: string;
-  message: string;
-  read: boolean;
-  createdAt: string;
-}
+export type { AppNotification as Notification, NotificationPrefs } from '../utils/notifications';
 
 export interface BillItem {
   _id: string;
