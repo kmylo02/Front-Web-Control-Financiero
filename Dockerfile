@@ -4,6 +4,10 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --legacy-peer-deps
 COPY . .
+# URL de la API de ESTE ambiente. Railway pasa las variables del servicio como build args:
+# defínela en cada ambiente (development / production). Sin ella el build falla a propósito.
+ARG API_URL
+RUN node scripts/set-api-url.mjs
 RUN npm run build
 
 # ── Production stage (nginx) ─────────────────────────────────────────────────
