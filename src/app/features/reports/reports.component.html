@@ -1,150 +1,157 @@
-<div class="page-header">
-  <h1>Reportes — {{ year }}</h1>
-</div>
+<header class="head">
+  <div class="head__text">
+    <h1 class="head__title">Reportes</h1>
+    <p class="head__lead">Cómo se ha movido tu dinero en {{ year() }}.</p>
+  </div>
+  <div class="head__actions">
+    <cf-segmented label="Año" [options]="yearOptions" [value]="'' + year()" (valueChange)="pickYear($event)" />
+    <button type="button" class="cf-btn cf-btn--secondary" [disabled]="!hasData()" (click)="exportCsv()">
+      <cf-icon name="download" [size]="18" />
+      Exportar
+    </button>
+  </div>
+</header>
 
-<div *ngIf="loading" class="spinner"></div>
+@if (loading()) {
+  <p class="state" role="status">Cargando…</p>
+} @else if (loadFailed()) {
+  <cf-empty-state icon="alert-circle" heading="No pudimos cargar los reportes" text="Revisa tu conexión e intenta de nuevo.">
+    <button type="button" class="cf-btn cf-btn--secondary" (click)="load()">Reintentar</button>
+  </cf-empty-state>
+} @else if (!hasData()) {
+  <cf-empty-state
+    icon="bar-chart"
+    [heading]="'Aún no hay movimientos en ' + year()"
+    text="Cuando registres ingresos, gastos o pagos de agenda, aquí verás cómo se mueve tu dinero mes a mes."
+  />
+} @else {
+  <section class="kpis" aria-label="Totales del año">
+    <cf-kpi-card raised [label]="'Ingresos ' + year()" [value]="formatMoney(data()!.totalIncomes)" [hint]="span()" />
+    <cf-kpi-card
+      [label]="'Gastos ' + year()"
+      [value]="formatMoney(data()!.totalExpenses)"
+      [hint]="'Promedio ' + formatMoney(data()!.averageMonthlyExpense) + ' al mes'"
+    />
+    <cf-kpi-card
+      label="Balance del año"
+      [value]="formatMoney(data()!.balance)"
+      [tone]="data()!.balance < 0 ? 'danger' : 'positive'"
+      hint="Lo que has ahorrado"
+    />
+    <cf-kpi-card label="Tasa de ahorro" [value]="rateText(data()!.savingsRate)" hint="De cada $100 que entran" />
+  </section>
 
-<ng-container *ngIf="!loading && yearly">
-
-  <!-- KPIs anuales -->
-  <div class="stat-cards">
-    <div class="stat-card">
-      <div class="stat-label">Total ingresos {{ year }}</div>
-      <div class="stat-value text-success">{{ formatCurrency(yearly.totalIncomes) }}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Total gastos {{ year }}</div>
-      <div class="stat-value text-danger">{{ formatCurrency(yearly.totalExpenses) }}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Balance anual</div>
-      <div class="stat-value" [class.text-success]="yearly.balance >= 0" [class.text-danger]="yearly.balance < 0">
-        {{ formatCurrency(yearly.balance) }}
+  <section class="cf-card chart" aria-labelledby="rp-chart">
+    <div class="chart__head">
+      <h2 id="rp-chart" class="chart__title">Mes a mes</h2>
+      <div class="chart__key">
+        <span class="key"><i class="key__dot key__dot--inc"></i>Ingresos</span>
+        <span class="key"><i class="key__dot key__dot--exp"></i>Gastos</span>
+        <span class="chart__hint">Toca un mes para ver su detalle</span>
       </div>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">Promedio mensual gasto</div>
-      <div class="stat-value">{{ formatCurrency(yearly.averageMonthlyExpense) }}</div>
+    <div class="chart__body">
+      <div class="axis" aria-hidden="true">
+        @for (t of chart().ticks; track $index) {
+          <span>{{ t }}</span>
+        }
+      </div>
+      <div class="chart__scroll">
+        <div class="bars">
+          @for (b of chart().bars; track b.month) {
+            <button
+              type="button"
+              class="bar"
+              [class.bar--on]="sel() === b.month"
+              [disabled]="!b.has"
+              [attr.aria-pressed]="sel() === b.month"
+              [attr.aria-label]="b.aria"
+              (click)="pickMonth(b.month)"
+            >
+              <span class="bar__cols">
+                <span class="bar__col bar__col--inc" [style.height.%]="b.incPct"></span>
+                <span class="bar__col bar__col--exp" [style.height.%]="b.expPct"></span>
+              </span>
+              <span class="bar__label">{{ b.short }}</span>
+            </button>
+          }
+        </div>
+      </div>
     </div>
+  </section>
+
+  <div class="cols">
+    <section class="cf-card detail" aria-labelledby="rp-month" aria-live="polite">
+      <h2 id="rp-month" class="detail__title">{{ selName() }} {{ year() }}</h2>
+      @if (detail(); as d) {
+        <dl class="dl">
+          <div><dt>Ingresos</dt><dd class="cf-num">{{ formatMoney(d.incomes) }}</dd></div>
+          <div><dt>Gastos del día a día</dt><dd class="cf-num">{{ formatMoney(d.movementExpenses) }}</dd></div>
+          <div><dt>Pagos de agenda</dt><dd class="cf-num">{{ formatMoney(d.agendaPaid) }}</dd></div>
+          <div class="dl__total">
+            <dt>Balance</dt>
+            <dd class="cf-num" [class.neg]="d.balance < 0">{{ signedMoney(d.balance) }}</dd>
+          </div>
+        </dl>
+      }
+      @if (inProgress()) {
+        <p class="note">Mes en curso: faltan pagos de la agenda por registrar.</p>
+      }
+    </section>
+
+    <section class="compare" aria-label="Comparaciones">
+      <div class="cf-card cmp">
+        <span class="cmp__label">Gastos frente a {{ prevName() || 'el mes anterior' }}</span>
+        <div class="cmp__row">
+          <span class="cmp__chip" [class]="'cmp__chip cmp__chip--' + comparison().tone">{{ comparison().label }}</span>
+          @if (comparison().previous !== null) {
+            <span class="cf-num cmp__vs">{{ formatMoney(detail()!.expenses) }} vs. {{ formatMoney(comparison().previous!) }}</span>
+          }
+        </div>
+        <span class="cmp__help">{{ comparison().help }}</span>
+      </div>
+      <div class="cf-card cmp">
+        <span class="cmp__label">Frente a {{ selName().toLowerCase() }} de {{ year() - 1 }}</span>
+        @if (yearAgo(); as ya) {
+          <div class="cmp__row">
+            <span class="cmp__chip" [class]="'cmp__chip cmp__chip--' + ((ya.change ?? 0) > 0 ? 'up' : (ya.change ?? 0) < 0 ? 'down' : 'flat')">
+              {{ ya.change === null ? '—' : ya.change > 0 ? '↑ ' + ya.change + '% más' : ya.change < 0 ? '↓ ' + -ya.change + '% menos' : 'Igual' }}
+            </span>
+            <span class="cf-num cmp__vs">{{ formatMoney(detail()!.expenses) }} vs. {{ formatMoney(ya.total) }}</span>
+          </div>
+        } @else {
+          <span class="cmp__none">Aún no hay datos de {{ year() - 1 }}</span>
+          <span class="cmp__help">La comparación anual aparece cuando lleves un año registrando.</span>
+        }
+      </div>
+    </section>
   </div>
 
-  <!-- Navegador de mes para comparativa -->
-  <div class="month-nav card mb-16">
-    <button class="btn btn-ghost btn-icon" (click)="changeMonth(-1)">‹</button>
-    <span class="month-label">{{ monthName }} {{ year }}</span>
-    <button class="btn btn-ghost btn-icon" (click)="changeMonth(1)">›</button>
-    <span *ngIf="loadingComparison" class="spinner-inline"></span>
-  </div>
-
-  <!-- Balance mes actual -->
-  <div *ngIf="comparison" class="card mb-16 balance-highlight">
-    <h3 class="section-title">Balance {{ monthName }} {{ year }}</h3>
-    <div class="balance-row">
-      <div class="balance-item">
-        <span class="bal-label">Ingresos</span>
-        <span class="bal-value text-success">{{ formatCurrency(comparison.current.incomes) }}</span>
-      </div>
-      <div class="balance-item">
-        <span class="bal-label">Gastos regulares</span>
-        <span class="bal-value text-danger">{{ formatCurrency(comparison.current.expenses) }}</span>
-      </div>
-      <div class="balance-item">
-        <span class="bal-label">Agenda pagada</span>
-        <span class="bal-value text-danger">{{ formatCurrency(comparison.current.agendaTotalPaid) }}</span>
-      </div>
-      <div class="balance-item total-item">
-        <span class="bal-label">Total gastos</span>
-        <span class="bal-value text-danger fw-700">{{ formatCurrency(comparison.current.totalGastado) }}</span>
-      </div>
-      <div class="balance-item total-item">
-        <span class="bal-label">Balance neto</span>
-        <span class="bal-value fw-700" [class.text-success]="comparison.current.balance >= 0" [class.text-danger]="comparison.current.balance < 0">
-          {{ formatCurrency(comparison.current.balance) }}
-        </span>
-      </div>
-    </div>
-  </div>
-
-  <!-- Comparativa mes actual -->
-  <div *ngIf="comparison" class="card mb-16">
-    <h3 class="section-title">Comparativa gastos totales — {{ monthName }} {{ year }}</h3>
-    <div class="compare-grid">
-      <div class="compare-card">
-        <h4>vs Mes anterior</h4>
-        <div class="compare-row">
-          <span>Gastos totales</span>
-          <span class="fw-600" [class]="changeClass(comparison.changes.expensesVsPreviousMonth, true)">
-            {{ changeSign(comparison.changes.expensesVsPreviousMonth) }}
-          </span>
-        </div>
-        <div class="compare-amounts">
-          <span>Actual: {{ formatCurrency(comparison.current.totalGastado) }}</span>
-          <span class="text-muted">Anterior: {{ formatCurrency(comparison.previousMonth.totalGastado) }}</span>
-        </div>
-      </div>
-
-      <div class="compare-card">
-        <h4>vs Mismo mes año anterior</h4>
-        <div class="compare-row">
-          <span>Gastos totales</span>
-          <span class="fw-600" [class]="changeClass(comparison.changes.expensesVsLastYear, true)">
-            {{ changeSign(comparison.changes.expensesVsLastYear) }}
-          </span>
-        </div>
-        <div class="compare-amounts">
-          <span>Actual: {{ formatCurrency(comparison.current.totalGastado) }}</span>
-          <span class="text-muted">Año pasado: {{ formatCurrency(comparison.sameMonthLastYear.totalGastado) }}</span>
-        </div>
-      </div>
-
-      <div class="compare-card">
-        <h4>Comparación años</h4>
-        <div class="compare-row" *ngIf="yearComp?.changes">
-          <span>Gastos</span>
-          <span class="fw-600" [class]="changeClass(yearComp.changes.expensesPercent, true)">
-            {{ changeSign(yearComp.changes.expensesPercent) }}
-          </span>
-        </div>
-        <div class="compare-amounts" *ngIf="yearComp">
-          <span>{{ year }}: {{ formatCurrency(yearComp.currentYear.totalExpenses) }}</span>
-          <span class="text-muted">{{ year - 1 }}: {{ formatCurrency(yearComp.previousYear.totalExpenses) }}</span>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Gráficas -->
-  <div class="charts-grid">
-    <div class="card">
-      <h3 class="section-title">Balance mensual {{ year }}</h3>
-      <canvas #lineCanvas></canvas>
-    </div>
-    <div class="card">
-      <h3 class="section-title">Gastos: {{ year }} vs {{ year - 1 }}</h3>
-      <canvas #barCanvas></canvas>
-    </div>
-  </div>
-
-  <!-- Tabla mensual -->
-  <div class="card">
-    <h3 class="section-title">Detalle mensual {{ year }}</h3>
-    <div class="table-wrap">
+  <section class="cf-card table" aria-labelledby="rp-table">
+    <h2 id="rp-table" class="detail__title">Detalle mensual</h2>
+    <div class="table__scroll">
       <table>
         <thead>
-          <tr><th>Mes</th><th>Ingresos</th><th>Gastos</th><th>Balance</th></tr>
+          <tr>
+            <th scope="col">Mes</th>
+            <th scope="col" class="num">Ingresos</th>
+            <th scope="col" class="num">Gastos</th>
+            <th scope="col" class="num">Balance</th>
+            <th scope="col" class="num">Ahorro</th>
+          </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let m of yearly.months">
-            <td class="fw-600">{{ ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][m.month - 1] }}</td>
-            <td class="text-success">{{ m.incomes > 0 ? formatCurrency(m.incomes) : '-' }}</td>
-            <td class="text-danger">{{ m.expenses > 0 ? formatCurrency(m.expenses) : '-' }}</td>
-            <td class="fw-600" [class.text-success]="m.balance >= 0" [class.text-danger]="m.balance < 0">
-              {{ m.incomes > 0 || m.expenses > 0 ? formatCurrency(m.balance) : '-' }}
-            </td>
-          </tr>
+          @for (r of rows(); track r.month) {
+            <tr [class.on]="sel() === r.month">
+              <th scope="row">{{ monthNames[r.month - 1] }}</th>
+              <td class="num cf-num">{{ formatMoney(r.incomes) }}</td>
+              <td class="num cf-num">{{ formatMoney(r.expenses) }}</td>
+              <td class="num cf-num" [class.neg]="r.balance < 0">{{ signedMoney(r.balance) }}</td>
+              <td class="num cf-num">{{ rateText(r.savingsRate) }}</td>
+            </tr>
+          }
         </tbody>
       </table>
     </div>
-  </div>
-
-</ng-container>
+  </section>
+}

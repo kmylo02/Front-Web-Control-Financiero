@@ -88,15 +88,22 @@ export interface Budget {
 
 export interface BudgetSummary {
   budget: Budget | null;
+  /** Todo lo gastado: movimientos más pagos de agenda pagados. */
   totalSpent: number;
+  /** Lo que falta por pagar en la agenda del mes. */
+  totalPending: number;
+  projected: number;
   remaining: number | null;
   usagePercent: number | null;
+  projectedPercent: number | null;
   categoryBreakdown: {
-    categoryId: Category;
+    categoryId: Category | null;
     limit: number;
     spent: number;
+    pending: number;
     remaining: number;
     usagePercent: number;
+    projectedPercent: number;
   }[];
 }
 
@@ -105,6 +112,7 @@ export interface MonthlySummary {
   month: number;
   totalExpenses: number;
   agendaTotalPaid: number;
+  agendaTotalPending: number;
   totalGastado: number;
   totalIncomes: number;
   balance: number;
@@ -114,9 +122,13 @@ export interface MonthlySummary {
 
 export interface MonthData {
   month: number;
+  /** Gastos totales del mes: movimientos más pagos de agenda pagados. */
   expenses: number;
+  movementExpenses: number;
+  agendaPaid: number;
   incomes: number;
   balance: number;
+  savingsRate: number | null;
 }
 
 export interface YearlySummary {
@@ -125,6 +137,8 @@ export interface YearlySummary {
   totalExpenses: number;
   totalIncomes: number;
   balance: number;
+  savingsRate: number | null;
+  activeMonths: number;
   averageMonthlyExpense: number;
   averageMonthlyIncome: number;
 }

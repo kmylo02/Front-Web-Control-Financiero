@@ -1,86 +1,178 @@
-<div class="page-header">
-  <h1>Presupuesto — {{ monthName }} {{ year }}</h1>
-</div>
+<header class="head">
+  <div class="head__text">
+    <h1 class="head__title">Presupuesto</h1>
+    <p class="head__lead">{{ subtitle() }}</p>
+  </div>
+</header>
 
-<div *ngIf="loading" class="spinner"></div>
-
-<ng-container *ngIf="!loading">
-
-  <!-- Formulario presupuesto -->
-  <div class="card mb-24">
-    <h3 class="section-title">{{ budget ? 'Actualizar presupuesto' : 'Definir presupuesto del mes' }}</h3>
-    <form [formGroup]="form" (ngSubmit)="save()" class="budget-form">
-      <div class="form-group">
-        <label>Límite total del mes</label>
-        <input type="number" formControlName="totalLimit" placeholder="Ej: 3000000" min="1" />
+@if (loading()) {
+  <p class="state" role="status">Cargando…</p>
+} @else if (loadFailed()) {
+  <cf-empty-state icon="alert-circle" heading="No pudimos cargar el presupuesto" text="Revisa tu conexión e intenta de nuevo.">
+    <button type="button" class="cf-btn cf-btn--secondary" (click)="load()">Reintentar</button>
+  </cf-empty-state>
+} @else {
+  <section class="total" aria-label="Presupuesto total">
+    <div class="total__field">
+      <label class="total__label" for="bg-total">Límite de gasto del mes</label>
+      <div class="cf-amount total__amount">
+        <span class="cf-amount__prefix" aria-hidden="true">$</span>
+        <input
+          id="bg-total"
+          class="cf-input"
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          placeholder="0"
+          [value]="limitText()"
+          [readOnly]="savingLimit()"
+          [attr.aria-busy]="savingLimit()"
+          [attr.aria-invalid]="limitError() ? 'true' : null"
+          [attr.aria-describedby]="limitError() ? 'bg-total-err' : 'bg-total-hint'"
+          (input)="onLimitInput($event)"
+          (change)="commitLimit()"
+          (keydown.enter)="commitLimit()"
+        />
       </div>
-      <div class="form-actions">
-        <button type="submit" class="btn btn-primary" [disabled]="form.invalid || saving">
-          {{ saving ? 'Guardando...' : budget ? 'Actualizar' : 'Guardar presupuesto' }}
+      @if (limitError()) {
+        <span id="bg-total-err" class="total__error" role="alert">{{ limitError() }}</span>
+      } @else {
+        <span id="bg-total-hint" class="total__hint" role="status">
+          {{ savingLimit() ? 'Guardando…' : limitSaved() ? 'Guardado.' : 'Escribe un monto: todo se recalcula al instante.' }}
+        </span>
+      }
+    </div>
+
+    @if (showHeadline()) {
+      <div class="total__stats">
+        <div class="stats">
+          <span class="stat"><span class="stat__label">Gastado</span><strong class="cf-num stat__value">{{ formatMoney(summary()!.budget.totalSpent) }}</strong></span>
+          <span class="stat"><span class="stat__label">Por pagar en agenda</span><strong class="cf-num stat__value">{{ formatMoney(summary()!.budget.totalPending) }}</strong></span>
+          <span class="stat">
+            <span class="stat__label">{{ headline().leftLabel }}</span>
+            <strong class="cf-num stat__value" [class.stat__value--over]="headline().over">{{ formatMoney(headline().left) }}</strong>
+          </span>
+        </div>
+        <div class="bar" role="img" [attr.aria-label]="headline().barAria">
+          <div class="bar__proj" [style.width.%]="headline().projPct"></div>
+          <div class="bar__spent" [style.width.%]="headline().spentPct"></div>
+        </div>
+        <div class="bar__legend">
+          <span>{{ headline().spentPct }}% gastado</span>
+          <span>{{ headline().projPct }}% si pagas todo lo de la agenda</span>
+        </div>
+      </div>
+    }
+  </section>
+
+  <section class="cats" aria-labelledby="bg-cats">
+    <div class="cats__head">
+      <h2 id="bg-cats" class="cats__title">Límites por categoría</h2>
+      <div class="cats__tools">
+        <span class="key"><i class="key__dot key__dot--spent"></i>Gastado</span>
+        <span class="key"><i class="key__dot key__dot--pending"></i>Por pagar</span>
+        <button type="button" class="cf-btn cf-btn--secondary cf-btn--sm" [disabled]="!hasBudget() || savingLimit() || loading()" (click)="openNew()">
+          <cf-icon name="plus" [size]="16" [strokeWidth]="2" />
+          Agregar límite
         </button>
-        <button *ngIf="budget" type="button" class="btn btn-danger" (click)="deleteBudget()">Eliminar</button>
+      </div>
+    </div>
+
+    @if (!hasBudget()) {
+      <p class="state" role="status">Define primero el límite del mes para poder agregar límites por categoría.</p>
+    } @else if (rows().length === 0) {
+      <cf-empty-state
+        icon="target"
+        heading="Aún no tienes límites por categoría"
+        text="Ponle un tope a las categorías donde más gastas y te diremos cómo vas."
+      >
+        <button type="button" class="cf-btn cf-btn--primary" (click)="openNew()">Agregar límite</button>
+      </cf-empty-state>
+    } @else {
+      <ul class="rows">
+        @for (row of rows(); track row.id) {
+          <li class="row">
+            <div class="row__top">
+              <span class="row__name">{{ row.name }}</span>
+              <span class="cf-num row__amounts"><strong>{{ formatMoney(row.spent) }}</strong> <span class="row__of">de {{ formatMoney(row.limit) }}</span></span>
+              <button type="button" class="cf-icon-btn" [attr.aria-label]="'Editar límite de ' + row.name" (click)="openEdit(row)">
+                <cf-icon name="edit" [size]="18" />
+              </button>
+            </div>
+            <div class="bar bar--thin" role="img" [attr.aria-label]="row.name + ': ' + row.spentW + '% gastado, ' + row.projW + '% con lo pendiente'">
+              <div class="bar__proj" [style.width.%]="row.projW"></div>
+              <div class="bar__spent" [class.bar__spent--over]="row.kind === 'over'" [style.width.%]="row.spentW"></div>
+            </div>
+            <span class="row__status" [class]="'row__status row__status--' + row.kind">{{ row.status }}</span>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+}
+
+@if (formOpen()) {
+  <cf-dialog
+    [heading]="editing() ? 'Editar límite' : 'Agregar límite'"
+    description="El tope de gasto de una categoría este mes."
+    [width]="480"
+    (dismiss)="closeForm()"
+  >
+    <form class="form" novalidate (submit)="save($event)">
+      <div class="cf-field">
+        <label class="cf-label" for="bg-c">Categoría</label>
+        <select
+          id="bg-c"
+          cfAutofocus
+          class="cf-select"
+          [disabled]="editing() !== null"
+          [attr.aria-invalid]="tried() && catError() ? 'true' : null"
+          [attr.aria-describedby]="tried() && catError() ? 'bg-c-err' : null"
+          (change)="onCat($event)"
+        >
+          <option value="" [selected]="!fCat()">Elige una categoría</option>
+          @for (c of available(); track c._id) {
+            <option [value]="c._id" [selected]="fCat() === c._id">{{ c.name }}</option>
+          }
+        </select>
+        @if (tried() && catError()) {
+          <span id="bg-c-err" class="cf-field-error" role="alert">{{ catError() }}</span>
+        }
+      </div>
+
+      <div class="cf-field">
+        <label class="cf-label" for="bg-l">Límite del mes</label>
+        <div class="cf-amount">
+          <span class="cf-amount__prefix" aria-hidden="true">$</span>
+          <input
+            id="bg-l"
+            class="cf-input"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="0"
+            [value]="fLimit()"
+            [attr.aria-invalid]="tried() && amountError() ? 'true' : null"
+            [attr.aria-describedby]="tried() && amountError() ? 'bg-l-err' : null"
+            (input)="onFormLimit($event)"
+          />
+        </div>
+        @if (tried() && amountError()) {
+          <span id="bg-l-err" class="cf-field-error" role="alert">{{ amountError() }}</span>
+        }
+      </div>
+
+      @if (serverError()) {
+        <p class="cf-form-alert" role="alert">{{ serverError() }}</p>
+      }
+
+      <div class="cf-dialog-actions">
+        @if (editing()) {
+          <button type="button" class="cf-btn cf-btn--danger form__remove" [disabled]="saving()" (click)="removeLimit()">Quitar límite</button>
+        }
+        <button type="button" class="cf-btn cf-btn--secondary" [disabled]="saving()" (click)="closeForm()">Cancelar</button>
+        <button type="submit" class="cf-btn cf-btn--primary" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
       </div>
     </form>
-  </div>
-
-  <!-- Resumen de uso -->
-  <div *ngIf="summary && budget" class="card">
-    <h3 class="section-title">Uso del presupuesto</h3>
-
-    <div class="budget-summary">
-      <div class="budget-kpi">
-        <span class="kpi-label">Presupuesto</span>
-        <span class="kpi-value">{{ formatCurrency(budget.totalLimit) }}</span>
-      </div>
-      <div class="budget-kpi">
-        <span class="kpi-label">Gastado</span>
-        <span class="kpi-value text-danger">{{ formatCurrency(summary.totalExpenses) }}</span>
-      </div>
-      <div class="budget-kpi">
-        <span class="kpi-label">Restante</span>
-        <span class="kpi-value" [class.text-success]="(summary.budget.remaining ?? 0) >= 0"
-                                [class.text-danger]="(summary.budget.remaining ?? 0) < 0">
-          {{ formatCurrency(summary.budget.remaining ?? 0) }}
-        </span>
-      </div>
-      <div class="budget-kpi">
-        <span class="kpi-label">Uso</span>
-        <span class="kpi-value" [class.text-danger]="usagePercent >= 100" [class.text-warning]="usagePercent >= 80">
-          {{ usagePercent }}%
-        </span>
-      </div>
-    </div>
-
-    <div class="progress-bar mt-16" style="height: 16px;">
-      <div class="progress-fill" [class]="usageClass"
-           [style.width.%]="usagePercent > 100 ? 100 : usagePercent"></div>
-    </div>
-
-    <!-- Por categoría -->
-    <div *ngIf="summary.budget.categoryBreakdown?.length" class="category-breakdown mt-24">
-      <h4>Por categoría</h4>
-      <div *ngFor="let cb of summary.budget.categoryBreakdown" class="cat-row">
-        <span class="cat-name">{{ cb.categoryId?.name ?? 'Categoría' }}</span>
-        <div class="cat-bar">
-          <div class="progress-bar">
-            <div class="progress-fill" [class.danger]="cb.usagePercent >= 100" [class.warning]="cb.usagePercent >= 80"
-                 [style.width.%]="cb.usagePercent > 100 ? 100 : cb.usagePercent"></div>
-          </div>
-          <span class="cat-pct">{{ cb.usagePercent }}%</span>
-        </div>
-        <div class="cat-amounts">
-          <span class="text-danger">{{ formatCurrency(cb.spent) }}</span>
-          <span class="text-muted">/ {{ formatCurrency(cb.limit) }}</span>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div *ngIf="!budget" class="card">
-    <div class="empty-state">
-      <div class="empty-icon">🎯</div>
-      <h3>Sin presupuesto para este mes</h3>
-      <p>Define un límite de gasto y mantén tus finanzas bajo control</p>
-    </div>
-  </div>
-</ng-container>
+  </cf-dialog>
+}

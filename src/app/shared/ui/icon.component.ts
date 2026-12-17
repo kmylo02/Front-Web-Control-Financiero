@@ -22,6 +22,7 @@ const ICONS = {
     { d: 'M7 22l-4-4 4-4' },
     { d: 'M21 13v1a4 4 0 0 1-4 4H3' },
   ],
+  download: [{ d: 'M12 3v12' }, { d: 'M7 10l5 5 5-5' }, { d: 'M5 21h14' }],
   target: [{ circle: [12, 12, 9] }, { circle: [12, 12, 5] }, { circle: [12, 12, 1.5] }],
   'bar-chart': [{ d: 'M3 3v18h18' }, { d: 'M7 16v-4' }, { d: 'M12 16V8' }, { d: 'M17 16v-7' }],
   tag: [
