@@ -105,3 +105,38 @@ describe('movements utils', () => {
     expect(validateMovement({ ...ok, categoryId: '' }).categoryId).toBeDefined();
   });
 });
+
+import { recentMovements, yearBars } from './movements';
+
+describe('resumen: movimientos recientes y año', () => {
+  const r = (id: string, date: string, over: Partial<MovementRow> = {}): MovementRow => ({
+    _id: id,
+    amount: 1,
+    description: id,
+    date: `${date}T00:00:00.000Z`,
+    categoryId: { _id: 'c', name: 'Cat' },
+    ...over,
+  });
+
+  it('mezcla gastos e ingresos, lo más reciente primero y limitado', () => {
+    const rows = recentMovements(
+      [r('g1', '2026-10-10'), r('g2', '2026-10-16')],
+      [r('i1', '2026-10-16', { createdAt: '2026-10-16T12:00:00Z' }), r('i2', '2026-10-01')],
+      3,
+    );
+    expect(rows.map(x => x.id)).toEqual(['i1', 'g2', 'g1']);
+    expect(rows[0]).toEqual({ id: 'i1', kind: 'income', name: 'i1', category: 'Cat', date: '2026-10-16', amount: 1 });
+    expect(recentMovements([], [])).toEqual([]);
+  });
+
+  it('barras del año relativas al mayor valor', () => {
+    const bars = yearBars([
+      { month: 1, incomes: 1000, expenses: 500 },
+      { month: 2, incomes: 0, expenses: 250 },
+    ]);
+    expect(bars[0]).toEqual({ month: 1, label: 'E', incomes: 1000, expenses: 500, incomesPct: 100, expensesPct: 50 });
+    expect(bars[1].expensesPct).toBe(25);
+    expect(yearBars([{ month: 3, incomes: 0, expenses: 0 }])[0].incomesPct).toBe(0);
+    expect(yearBars([])).toEqual([]);
+  });
+});

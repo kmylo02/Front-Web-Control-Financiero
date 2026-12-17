@@ -201,3 +201,64 @@ export function validateMovement(form: MovementFormValue): MovementFormErrors {
 export function hasErrors(errors: MovementFormErrors): boolean {
   return Object.keys(errors).length > 0;
 }
+
+// ── Resumen: últimos movimientos y año ────────────────────────────────
+
+export interface RecentMovement {
+  id: string;
+  kind: MovementKind;
+  name: string;
+  category: string;
+  /** YYYY-MM-DD */
+  date: string;
+  amount: number;
+}
+
+/** Gastos e ingresos mezclados, lo más reciente primero. */
+export function recentMovements(
+  expenses: readonly MovementRow[],
+  incomes: readonly MovementRow[],
+  limit = 5,
+): RecentMovement[] {
+  const tag = (rows: readonly MovementRow[], kind: MovementKind) =>
+    rows.map(r => ({ r, kind }));
+  return [...tag(expenses, 'expense'), ...tag(incomes, 'income')]
+    .sort((a, b) => {
+      const byDate = dateKey(b.r.date).localeCompare(dateKey(a.r.date));
+      return byDate || (b.r.createdAt ?? '').localeCompare(a.r.createdAt ?? '');
+    })
+    .slice(0, limit)
+    .map(({ r, kind }) => ({
+      id: r._id,
+      kind,
+      name: r.description,
+      category: categoryRef(r).name,
+      date: dateKey(r.date),
+      amount: r.amount,
+    }));
+}
+
+export interface YearBar {
+  month: number;
+  label: string;
+  incomes: number;
+  expenses: number;
+  /** Altura de cada barra, 0–100, relativa al mayor valor del año. */
+  incomesPct: number;
+  expensesPct: number;
+}
+
+const SHORT_MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+
+export function yearBars(months: readonly { month: number; incomes: number; expenses: number }[]): YearBar[] {
+  const max = Math.max(0, ...months.map(m => Math.max(m.incomes, m.expenses)));
+  const pct = (n: number): number => (max > 0 ? Math.round((n / max) * 100) : 0);
+  return months.map(m => ({
+    month: m.month,
+    label: SHORT_MONTHS[m.month - 1] ?? '',
+    incomes: m.incomes,
+    expenses: m.expenses,
+    incomesPct: pct(m.incomes),
+    expensesPct: pct(m.expenses),
+  }));
+}
