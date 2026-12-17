@@ -21,7 +21,6 @@ import { ThemePickerComponent } from './theme-picker.component';
           <cf-icon [name]="tab.icon" [size]="22" />{{ tab.label }}
         </a>
       }
-      <!-- TODO(Fase 4): la pantalla de Gastos debe abrir el formulario al recibir ?nuevo=1. -->
       <a class="bar__add" routerLink="/expenses" [queryParams]="{ nuevo: 1 }" aria-label="Registrar gasto">
         <cf-icon name="plus" [size]="24" [strokeWidth]="2.2" />
       </a>

@@ -1,0 +1,227 @@
+<header class="head">
+  <div class="head__text">
+    <h1 class="head__title">{{ copy.title }}</h1>
+    <p class="head__lead">{{ copy.subtitle }}</p>
+  </div>
+  <div class="head__actions">
+    <div class="month" role="group" aria-label="Mes">
+      <button type="button" class="cf-icon-btn" aria-label="Mes anterior" (click)="changeMonth(-1)">
+        <cf-icon name="chevron-left" [size]="18" [strokeWidth]="2" />
+      </button>
+      <span class="month__label" aria-live="polite">{{ monthLabel() }}</span>
+      <button type="button" class="cf-icon-btn" aria-label="Mes siguiente" (click)="changeMonth(1)">
+        <cf-icon name="chevron-right" [size]="18" [strokeWidth]="2" />
+      </button>
+    </div>
+    <button type="button" class="cf-btn cf-btn--primary" (click)="openNew()">
+      <cf-icon name="plus" [size]="18" [strokeWidth]="2" />
+      {{ copy.newLabel }}
+    </button>
+  </div>
+</header>
+
+<section class="kpis" aria-label="Resumen del mes">
+  <cf-kpi-card
+    raised
+    [label]="copy.totalLabel"
+    [value]="(kind === 'income' ? '+ ' : '') + formatMoney(kpis().total)"
+    [hint]="kpis().count + (kpis().count === 1 ? ' registro' : ' registros')"
+    [tone]="kind === 'income' ? 'positive' : 'default'"
+  />
+  <cf-kpi-card label="Promedio por día" [value]="formatMoney(kpis().averagePerDay)" hint="En los días que van del mes" />
+  <cf-kpi-card
+    label="Categoría principal"
+    [value]="kpis().top?.name ?? '—'"
+    [hint]="kpis().top ? formatMoney(kpis().top!.amount) + ' · ' + kpis().top!.percent + '% del total' : 'Sin registros'"
+  />
+</section>
+
+<section class="cf-card panel" aria-label="Lista de registros">
+  <div class="toolbar">
+    <div class="search">
+      <label class="cf-sr-only" for="mv-q">Buscar por descripción</label>
+      <cf-icon class="search__icon" name="search" [size]="18" />
+      <input
+        id="mv-q"
+        class="cf-input search__input"
+        type="search"
+        placeholder="Buscar por descripción"
+        [value]="query()"
+        (input)="onQuery($event)"
+      />
+    </div>
+    <div class="cf-field filter">
+      <label class="cf-sr-only" for="mv-fc">Filtrar por categoría</label>
+      <select id="mv-fc" class="cf-select" [value]="categoryFilter()" (change)="onCategoryFilter($event)">
+        <option value="">Todas las categorías</option>
+        @for (c of filterOptions(); track c.id) {
+          <option [value]="c.id" [selected]="categoryFilter() === c.id">{{ c.name }}</option>
+        }
+      </select>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <p class="state" role="status">Cargando…</p>
+  } @else if (loadFailed()) {
+    <cf-empty-state icon="alert-circle" heading="No pudimos cargar los registros" text="Revisa tu conexión e intenta de nuevo.">
+      <button type="button" class="cf-btn cf-btn--secondary" (click)="load()">Reintentar</button>
+    </cf-empty-state>
+  } @else if (groups().length === 0) {
+    @if (filtering) {
+      <p class="state" role="status">
+        No hay registros con estos filtros.
+        <button type="button" class="cf-link-btn" (click)="clearFilters()">Quitar filtros</button>
+      </p>
+    } @else {
+      <cf-empty-state [heading]="'Sin ' + copy.title.toLowerCase() + ' en ' + monthLabel()" [text]="copy.helpNew">
+        <button type="button" class="cf-btn cf-btn--primary" (click)="openNew()">{{ copy.newLabel }}</button>
+      </cf-empty-state>
+    }
+  } @else {
+    @for (group of groups(); track group.key) {
+      <div class="group">
+        <div class="group__head">
+          <h2 class="group__title">{{ group.label }}</h2>
+          <span class="cf-num group__total">{{ formatSigned(group.total, kind) }}</span>
+        </div>
+        <ul class="rows">
+          @for (row of group.rows; track row._id) {
+            <li class="row">
+              <span class="row__dot" [style.background]="categoryColor(row)" aria-hidden="true">{{ initial(row) }}</span>
+              <span class="row__body">
+                <span class="row__desc">{{ row.description }}</span>
+                <span class="row__meta">{{ categoryName(row) }}@if (row.notes) { · {{ row.notes }} }</span>
+              </span>
+              <span class="cf-num row__amount" [class.row__amount--in]="kind === 'income'">{{ formatSigned(row.amount, kind) }}</span>
+              <button type="button" class="cf-icon-btn" [attr.aria-label]="'Editar ' + row.description" (click)="openEdit(row)">
+                <cf-icon name="edit" [size]="18" />
+              </button>
+              <button type="button" class="cf-icon-btn" [attr.aria-label]="'Eliminar ' + row.description" (click)="confirmDelete(row)">
+                <cf-icon name="trash" [size]="18" />
+              </button>
+            </li>
+          }
+        </ul>
+      </div>
+    }
+  }
+</section>
+
+@if (formOpen()) {
+  <cf-dialog
+    [heading]="editing() ? 'Editar ' + copy.noun : copy.newLabel"
+    [description]="editing() ? 'Cambia lo que necesites y guarda.' : copy.helpNew"
+    [width]="540"
+    (dismiss)="closeForm()"
+  >
+    <form class="form" novalidate (submit)="save($event)">
+      <div class="cf-field">
+        <label class="cf-label" for="mv-a">Monto</label>
+        <div class="cf-amount">
+          <span class="cf-amount__prefix" aria-hidden="true">$</span>
+          <input
+            id="mv-a"
+            cfAutofocus
+            class="cf-input"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="0"
+            [value]="fAmount()"
+            [attr.aria-invalid]="tried() && errors().amount ? 'true' : null"
+            [attr.aria-describedby]="tried() && errors().amount ? 'mv-a-err' : null"
+            (input)="onAmount($event)"
+          />
+        </div>
+        @if (tried() && errors().amount) {
+          <span id="mv-a-err" class="cf-field-error" role="alert">{{ errors().amount }}</span>
+        }
+      </div>
+
+      <div class="cf-field">
+        <label class="cf-label" for="mv-d">Descripción</label>
+        <input
+          id="mv-d"
+          class="cf-input"
+          type="text"
+          autocomplete="off"
+          [attr.maxlength]="maxDescription + 20"
+          [placeholder]="copy.placeholder"
+          [value]="fDescription()"
+          [attr.aria-invalid]="tried() && errors().description ? 'true' : null"
+          [attr.aria-describedby]="tried() && errors().description ? 'mv-d-err' : null"
+          (input)="onText('description', $event)"
+        />
+        @if (tried() && errors().description) {
+          <span id="mv-d-err" class="cf-field-error" role="alert">{{ errors().description }}</span>
+        }
+      </div>
+
+      <div class="form__row">
+        <div class="cf-field">
+          <div class="label-row">
+            <label class="cf-label" for="mv-c">Categoría</label>
+            <a class="cf-link" routerLink="/categories">Nueva</a>
+          </div>
+          <select
+            id="mv-c"
+            class="cf-select"
+            [attr.aria-invalid]="tried() && errors().categoryId ? 'true' : null"
+            [attr.aria-describedby]="tried() && errors().categoryId ? 'mv-c-err' : null"
+            (change)="onCategory($event)"
+          >
+            @if (!fCategory()) {
+              <option value="" selected>Elige una categoría</option>
+            }
+            @for (c of formCategories(); track c.id) {
+              <option [value]="c.id" [selected]="fCategory() === c.id">{{ c.name }}</option>
+            }
+          </select>
+          @if (tried() && errors().categoryId) {
+            <span id="mv-c-err" class="cf-field-error" role="alert">{{ errors().categoryId }}</span>
+          }
+        </div>
+        <div class="cf-field">
+          <label class="cf-label" for="mv-f">Fecha</label>
+          <input
+            id="mv-f"
+            class="cf-input"
+            type="date"
+            [value]="fDate()"
+            [attr.aria-invalid]="tried() && errors().date ? 'true' : null"
+            (input)="onDate($event)"
+          />
+          @if (tried() && errors().date) {
+            <span class="cf-field-error" role="alert">{{ errors().date }}</span>
+          }
+        </div>
+      </div>
+
+      <div class="cf-field">
+        <label class="cf-label" for="mv-n">Notas <span class="optional">(opcional)</span></label>
+        <input
+          id="mv-n"
+          class="cf-input"
+          type="text"
+          autocomplete="off"
+          placeholder="Detalles adicionales"
+          [attr.maxlength]="maxNotes"
+          [value]="fNotes()"
+          (input)="onText('notes', $event)"
+        />
+      </div>
+
+      @if (serverError()) {
+        <p class="cf-form-alert" role="alert">{{ serverError() }}</p>
+      }
+
+      <div class="cf-dialog-actions">
+        <button type="button" class="cf-btn cf-btn--secondary" [disabled]="saving()" (click)="closeForm()">Cancelar</button>
+        <button type="submit" class="cf-btn cf-btn--primary" [disabled]="saving()">
+          {{ saving() ? 'Guardando…' : editing() ? 'Guardar cambios' : copy.saveNew }}
+        </button>
+      </div>
+    </form>
+  </cf-dialog>
+}

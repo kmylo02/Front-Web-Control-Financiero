@@ -31,11 +31,13 @@ export const APP_ROUTES: Routes = [
       },
       {
         path: 'expenses',
-        loadComponent: () => import('./features/expenses/expenses.component').then(m => m.ExpensesComponent),
+        data: { kind: 'expense' },
+        loadComponent: () => import('./features/movements/movements.component').then(m => m.MovementsComponent),
       },
       {
         path: 'incomes',
-        loadComponent: () => import('./features/incomes/incomes.component').then(m => m.IncomesComponent),
+        data: { kind: 'income' },
+        loadComponent: () => import('./features/movements/movements.component').then(m => m.MovementsComponent),
       },
       {
         path: 'recurring',
