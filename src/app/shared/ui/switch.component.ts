@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, booleanAttribute, input, model } from '@angular/core';
+import { ChangeDetectionStrategy, Component, booleanAttribute, input, output } from '@angular/core';
 
 /** Interruptor (`role="switch"`, §8). Necesita `label` porque no tiene texto visible. */
 @Component({
@@ -54,14 +54,16 @@ import { ChangeDetectionStrategy, Component, booleanAttribute, input, model } fr
       [attr.aria-checked]="checked()"
       [attr.aria-label]="label()"
       [disabled]="disabled()"
-      (click)="checked.set(!checked())"
+      (click)="changed.emit(!checked())"
     >
       <span class="track"><span class="thumb"></span></span>
     </button>
   `,
 })
 export class SwitchComponent {
-  readonly checked = model.required<boolean>();
+  /** Controlado: no cambia solo; quien lo usa actualiza `checked` cuando el cambio se confirma. */
+  readonly checked = input.required<boolean>();
+  readonly changed = output<boolean>();
   readonly label = input.required<string>();
   readonly disabled = input(false, { transform: booleanAttribute });
 }

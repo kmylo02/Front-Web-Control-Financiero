@@ -1,191 +1,267 @@
-import { Component, OnInit } from '@angular/core';
-import { NgIf, NgFor } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { Title } from '@angular/platform-browser';
 import { forkJoin } from 'rxjs';
-import { RecurringService } from '../../core/services/recurring.service';
+import { Category, Recurring } from '../../core/models';
 import { CategoriesService } from '../../core/services/categories.service';
-import { BillItemsService } from '../../core/services/bill-items.service';
 import { DialogService } from '../../core/services/dialog.service';
-import { Recurring, Category, BillItem } from '../../core/models';
+import { RecurringBody, RecurringService } from '../../core/services/recurring.service';
+import { apiErrorMessage } from '../../core/utils/api-error';
+import { formatAmountInput, formatMoney, parseAmount } from '../../core/utils/movements';
+import {
+  MAX_RULE_NAME,
+  RULE_MODES,
+  RULE_TYPE_LABEL,
+  RuleFormErrors,
+  RuleMode,
+  RuleRow,
+  RuleTab,
+  RuleType,
+  dayText,
+  hasRuleErrors,
+  modeLabel,
+  ruleCategory,
+  ruleCategoryId,
+  ruleCounts,
+  ruleTotals,
+  validateRule,
+  visibleRules,
+} from '../../core/utils/recurring';
+import { DialogComponent } from '../../shared/ui/dialog.component';
+import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
+import { IconComponent } from '../../shared/ui/icon.component';
+import { KpiCardComponent } from '../../shared/ui/kpi-card.component';
+import { SegmentOption, SegmentedComponent } from '../../shared/ui/segmented.component';
+import { SwitchComponent } from '../../shared/ui/switch.component';
 
+/**
+ * Recurrentes (§5.4): las reglas que llenan la agenda cada mes (no la lista de pagos).
+ * KPIs de lo fijo, pestañas por tipo, interruptor activo/pausado por regla y formulario
+ * de crear/editar en un modal. Las reglas no se borran: se pausan.
+ */
 @Component({
   selector: 'app-recurring',
   templateUrl: './recurring.component.html',
   styleUrls: ['./recurring.component.scss'],
-  imports: [NgIf, NgFor, RouterLink, ReactiveFormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DialogComponent, EmptyStateComponent, IconComponent, KpiCardComponent, RouterLink, SegmentedComponent, SwitchComponent],
 })
 export class RecurringComponent implements OnInit {
-  loading = true;
-  recurrents: Recurring[]  = [];
-  pending:    Recurring[]  = [];
-  categories: Category[]   = [];
-  recurringBills: BillItem[] = [];
-  dayFilter: number | null  = null;
+  private readonly api = inject(RecurringService);
+  private readonly categoriesApi = inject(CategoriesService);
+  private readonly dialog = inject(DialogService);
 
-  today        = new Date();
-  currentYear  = this.today.getFullYear();
-  currentMonth = this.today.getMonth() + 1;
-  showModal    = false;
-  editingId: string | null = null;
-  saving       = false;
-  activatingId: string | null = null;
-  showQuickCat = false;
-  form!: FormGroup;
+  protected readonly formatMoney = formatMoney;
+  protected readonly dayText = dayText;
+  protected readonly modeLabel = modeLabel;
+  protected readonly modes = RULE_MODES;
+  protected readonly typeLabel = RULE_TYPE_LABEL;
+  protected readonly types: readonly RuleType[] = ['expense', 'income'];
+  protected readonly maxName = MAX_RULE_NAME;
 
-  readonly MONTH_NAMES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio',
-    'Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  protected readonly rules = signal<RuleRow[]>([]);
+  protected readonly expenseCats = signal<Category[]>([]);
+  protected readonly incomeCats = signal<Category[]>([]);
+  protected readonly loading = signal(true);
+  protected readonly loadFailed = signal(false);
+  private loadSeq = 0;
 
-  get monthLabel() { return `${this.MONTH_NAMES[this.currentMonth - 1]} ${this.currentYear}`; }
+  protected readonly tab = signal<RuleTab>('all');
+  protected readonly busyId = signal<string | null>(null);
 
-  // KPI getters — react to dayFilter via filteredBills
-  get billsPendingList()  { return this.filteredBills.filter(b => b.status === 'pending'); }
-  get billsPaidList()     { return this.filteredBills.filter(b => b.status === 'paid'); }
-  get billsTotal()        { return this.filteredBills.reduce((s, b) => s + b.amount, 0); }
-  get billsTotalPending() { return this.billsPendingList.reduce((s, b) => s + b.amount, 0); }
-  get billsTotalPaid()    { return this.billsPaidList.reduce((s, b) => s + b.amount, 0); }
-  get billsPercent()      { return this.billsTotal > 0 ? Math.round((this.billsTotalPaid / this.billsTotal) * 100) : 0; }
+  protected readonly totals = computed(() => ruleTotals(this.rules()));
+  protected readonly counts = computed(() => ruleCounts(this.rules()));
+  protected readonly tabOptions = computed<SegmentOption<RuleTab>[]>(() => [
+    { value: 'all', label: 'Todas', count: this.counts().all },
+    { value: 'expense', label: 'Gastos', count: this.counts().expense },
+    { value: 'income', label: 'Ingresos', count: this.counts().income },
+  ]);
+  protected readonly visible = computed(() => visibleRules(this.rules(), this.tab()));
 
-  // Unique sorted days that have bills
-  get activeDays(): number[] {
-    return [...new Set(this.recurringBills.map(b => b.dueDay))].sort((a, b) => a - b);
+  // ── Formulario ──────────────────────────────────────────────────────
+  protected readonly formOpen = signal(false);
+  protected readonly editing = signal<RuleRow | null>(null);
+  protected readonly fType = signal<RuleType>('expense');
+  protected readonly fName = signal('');
+  protected readonly fAmount = signal('');
+  protected readonly fDay = signal('1');
+  protected readonly fCategory = signal('');
+  protected readonly fMode = signal<RuleMode>('auto');
+  protected readonly tried = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly serverError = signal('');
+
+  protected readonly errors = computed<RuleFormErrors>(() =>
+    validateRule({ name: this.fName(), amount: this.fAmount(), day: this.fDay(), categoryId: this.fCategory() }),
+  );
+  /** Categorías activas del tipo elegido, más la actual de la regla si ya está inactiva. */
+  protected readonly formCategories = computed(() => {
+    const source = this.fType() === 'income' ? this.incomeCats() : this.expenseCats();
+    const list = source.map(c => ({ id: c._id, name: c.name }));
+    const editing = this.editing();
+    const current = editing && editing.type === this.fType() ? ruleCategory(editing) : null;
+    if (current && !list.some(c => c.id === current._id)) list.push({ id: current._id, name: `${current.name} (inactiva)` });
+    return list.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  });
+
+  constructor(title: Title) {
+    title.setTitle('Recurrentes · Control Financiero');
   }
-
-  // Bills filtered by selected day, sorted pending-first then by dueDay
-  get filteredBills(): BillItem[] {
-    const list = this.dayFilter !== null
-      ? this.recurringBills.filter(b => b.dueDay === this.dayFilter)
-      : this.recurringBills;
-    const pending = list.filter(b => b.status === 'pending').sort((a, b) => a.dueDay - b.dueDay);
-    const paid    = list.filter(b => b.status === 'paid').sort((a, b) => a.dueDay - b.dueDay);
-    return [...pending, ...paid];
-  }
-
-  isOverdue(b: BillItem): boolean {
-    return b.status === 'pending'
-      && this.currentYear  === this.today.getFullYear()
-      && this.currentMonth === this.today.getMonth() + 1
-      && b.dueDay < this.today.getDate();
-  }
-
-  isDueToday(b: BillItem): boolean {
-    return b.status === 'pending'
-      && this.currentYear  === this.today.getFullYear()
-      && this.currentMonth === this.today.getMonth() + 1
-      && b.dueDay === this.today.getDate();
-  }
-
-  readonly modes = [
-    { value: 'auto',     label: 'Automático', desc: 'Se genera solo el día 1 de cada mes' },
-    { value: 'manual',   label: 'Manual',      desc: 'Tú lo confirmas cada mes' },
-    { value: 'template', label: 'Plantilla',   desc: 'Copias y ajustas el monto cada mes' },
-  ];
-
-  constructor(
-    private recurringService: RecurringService,
-    private categoriesService: CategoriesService,
-    private billItemsService: BillItemsService,
-    private dialog: DialogService,
-    private fb: FormBuilder,
-  ) {}
 
   ngOnInit(): void {
-    this.buildForm();
-    forkJoin({
-      all:     this.recurringService.getAll(),
-      pending: this.recurringService.getPending(),
-      cats:    this.categoriesService.getActive(),
-      bills:   this.billItemsService.getByMonth(this.currentYear, this.currentMonth),
-    }).subscribe(({ all, pending, cats, bills }) => {
-      this.recurrents     = all;
-      this.pending        = pending;
-      this.categories     = cats;
-      this.recurringBills = bills.filter(b => b.isRecurring);
-      this.loading        = false;
+    forkJoin({ e: this.categoriesApi.getActive('expense'), i: this.categoriesApi.getActive('income') }).subscribe({
+      next: ({ e, i }) => {
+        this.expenseCats.set(e);
+        this.incomeCats.set(i);
+      },
+      error: () =>
+        void this.dialog.error('No pudimos cargar las categorías', 'Recarga la página para elegir una categoría.'),
+    });
+    this.load();
+  }
+
+  protected load(silent = false): void {
+    const seq = ++this.loadSeq;
+    if (!silent) this.loading.set(true);
+    this.loadFailed.set(false);
+    this.api.getAll().subscribe({
+      next: rows => {
+        if (seq !== this.loadSeq) return;
+        this.rules.set(rows as unknown as RuleRow[]);
+        this.loading.set(false);
+      },
+      error: () => {
+        if (seq !== this.loadSeq) return;
+        this.loading.set(false);
+        if (silent) void this.dialog.error('No pudimos actualizar los recurrentes', 'Revisa tu conexión e intenta de nuevo.');
+        else this.loadFailed.set(true);
+      },
     });
   }
 
-  private buildForm(rec?: Recurring): void {
-    this.form = this.fb.group({
-      name:       [rec?.name ?? '', Validators.required],
-      amount:     [rec?.amount ?? '', [Validators.required, Validators.min(1)]],
-      categoryId: [typeof rec?.categoryId === 'object' ? (rec.categoryId as any)._id : (rec?.categoryId ?? ''), Validators.required],
-      type:       [rec?.type ?? 'expense', Validators.required],
-      mode:       [rec?.mode ?? 'manual', Validators.required],
-      dayOfMonth: [rec?.dayOfMonth ?? 1, [Validators.required, Validators.min(1), Validators.max(28)]],
-      isActive:   [rec?.isActive ?? true],
-      notes:      [rec?.notes ?? ''],
+  protected catName(rule: RuleRow): string {
+    return ruleCategory(rule)?.name ?? 'Sin categoría';
+  }
+
+  protected get emptyHeading(): string {
+    if (this.tab() === 'expense') return 'Aún no tienes gastos recurrentes';
+    if (this.tab() === 'income') return 'Aún no tienes ingresos recurrentes';
+    return 'Aún no tienes recurrentes';
+  }
+
+  // ── Pausar / activar ────────────────────────────────────────────────
+  protected setActive(rule: RuleRow, isActive: boolean): void {
+    if (this.busyId() || rule.isActive === isActive) return;
+    this.busyId.set(rule._id);
+    this.api.setStatus(rule._id, isActive).subscribe({
+      next: () => {
+        this.busyId.set(null);
+        this.rules.update(list => list.map(r => (r._id === rule._id ? { ...r, isActive } : r)));
+      },
+      error: (err: unknown) => {
+        this.busyId.set(null);
+        // El interruptor es controlado: sigue mostrando el estado real porque la lista no cambió.
+        void this.dialog.error(
+          isActive ? 'No se pudo activar' : 'No se pudo pausar',
+          apiErrorMessage(err, 'Intenta de nuevo.'),
+        );
+      },
     });
   }
 
-  changeMonth(dir: number): void {
-    this.currentMonth += dir;
-    if (this.currentMonth > 12) { this.currentMonth = 1; this.currentYear++; }
-    if (this.currentMonth < 1)  { this.currentMonth = 12; this.currentYear--; }
-    this.dayFilter = null;
-    this.loadBills();
+  // ── Crear / editar ──────────────────────────────────────────────────
+  protected openNew(): void {
+    this.editing.set(null);
+    this.fType.set(this.tab() === 'income' ? 'income' : 'expense');
+    this.fName.set('');
+    this.fAmount.set('');
+    this.fDay.set('1');
+    this.fCategory.set('');
+    this.fMode.set('auto');
+    this.openForm();
   }
 
-  private loadBills(): void {
-    this.billItemsService.getByMonth(this.currentYear, this.currentMonth)
-      .subscribe(bills => { this.recurringBills = bills.filter(b => b.isRecurring); });
+  protected openEdit(rule: RuleRow): void {
+    this.editing.set(rule);
+    this.fType.set(rule.type);
+    this.fName.set(rule.name);
+    this.fAmount.set(formatAmountInput(String(Math.round(rule.amount))));
+    this.fDay.set(String(rule.dayOfMonth));
+    this.fCategory.set(ruleCategoryId(rule));
+    this.fMode.set(rule.mode);
+    this.openForm();
   }
 
-  openNew(): void { this.editingId = null; this.buildForm(); this.showQuickCat = false; this.showModal = true; }
-  openEdit(r: Recurring): void { this.editingId = r._id; this.buildForm(r); this.showQuickCat = false; this.showModal = true; }
-  closeModal(): void { this.showModal = false; this.showQuickCat = false; }
-  toggleQuickCat(): void { this.showQuickCat = !this.showQuickCat; }
-  createQuickCat(name: string, type: string, input: HTMLInputElement): void {
-    if (!name.trim()) return;
-    this.categoriesService.create({ name: name.trim(), type: type as any, color: '#6366f1', icon: 'receipt' })
-      .subscribe({ next: (cat) => { this.categories = [...this.categories, cat]; this.form.patchValue({ categoryId: cat._id }); this.showQuickCat = false; input.value = ''; } });
+  private openForm(): void {
+    this.tried.set(false);
+    this.serverError.set('');
+    this.formOpen.set(true);
   }
 
-  save(): void {
-    if (this.form.invalid) return;
-    this.saving = true;
-    const data = { ...this.form.value, amount: +this.form.value.amount, dayOfMonth: +this.form.value.dayOfMonth };
-    const call = this.editingId
-      ? this.recurringService.update(this.editingId, data)
-      : this.recurringService.create(data);
-    call.subscribe({ next: () => { this.showModal = false; this.saving = false; this.reload(); }, error: () => { this.saving = false; } });
+  protected closeForm(): void {
+    if (!this.saving()) this.formOpen.set(false);
   }
 
-  activate(id: string): void {
-    this.activatingId = id;
-    this.recurringService.activate(id).subscribe({
-      next: () => { this.activatingId = null; this.reload(); },
-      error: () => { this.activatingId = null; },
+  protected pickType(type: RuleType): void {
+    if (this.fType() === type) return;
+    this.fType.set(type);
+    // La categoría de un tipo no sirve para el otro.
+    this.fCategory.set('');
+    this.serverError.set('');
+  }
+
+  protected onName(event: Event): void {
+    this.fName.set((event.target as HTMLInputElement).value);
+    this.serverError.set('');
+  }
+  protected onAmount(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    input.value = formatAmountInput(input.value);
+    this.fAmount.set(input.value);
+    this.serverError.set('');
+  }
+  protected onDay(event: Event): void {
+    this.fDay.set((event.target as HTMLInputElement).value);
+  }
+  protected onCategory(event: Event): void {
+    this.fCategory.set((event.target as HTMLSelectElement).value);
+    this.serverError.set('');
+  }
+
+  protected save(event: Event): void {
+    event.preventDefault();
+    if (this.saving()) return;
+    this.tried.set(true);
+    if (hasRuleErrors(this.errors())) return;
+
+    const body: RecurringBody = {
+      name: this.fName().trim(),
+      amount: parseAmount(this.fAmount()),
+      categoryId: this.fCategory(),
+      type: this.fType(),
+      mode: this.fMode(),
+      dayOfMonth: Number(this.fDay()),
+    };
+    const editing = this.editing();
+    this.saving.set(true);
+    this.serverError.set('');
+    const request = editing ? this.api.update(editing._id, body) : this.api.create(body);
+    request.subscribe({
+      next: (saved: Recurring) => {
+        this.saving.set(false);
+        this.formOpen.set(false);
+        void this.dialog.success(
+          editing ? 'Recurrente actualizado' : 'Recurrente creado',
+          editing
+            ? `${saved.name}: los cambios aplican a lo que se genere de aquí en adelante.`
+            : `${saved.name} por ${formatMoney(saved.amount)}.`,
+        );
+        this.load(true);
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.serverError.set(apiErrorMessage(err, 'No pudimos guardar. Intenta de nuevo.'));
+      },
     });
-  }
-
-  async delete(id: string): Promise<void> {
-    const ok = await this.dialog.confirm('¿Eliminar recurrente?');
-    if (!ok) return;
-    this.recurringService.delete(id).subscribe(() => this.reload());
-  }
-
-  private reload(): void {
-    forkJoin({
-      all:     this.recurringService.getAll(),
-      pending: this.recurringService.getPending(),
-    }).subscribe(({ all, pending }) => {
-      this.recurrents = all;
-      this.pending    = pending;
-      this.loadBills();
-    });
-  }
-
-  getCatName(r: Recurring): string { return typeof r.categoryId === 'object' ? (r.categoryId as any).name : ''; }
-
-  billCatName(b: BillItem): string  { return typeof b.categoryId === 'object' ? (b.categoryId as any).name : ''; }
-  billCatColor(b: BillItem): string { return typeof b.categoryId === 'object' ? (b.categoryId as any).color : '#6366f1'; }
-
-  toggleBill(b: BillItem): void {
-    this.billItemsService.toggle(b._id).subscribe(() => this.loadBills());
-  }
-  modeLabel(mode: string): string  { return this.modes.find(m => m.value === mode)?.label ?? mode; }
-  formatCurrency(val: number): string {
-    return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(val);
   }
 }
