@@ -6,6 +6,7 @@ import { AuthService } from '../core/services/auth.service';
 import { DialogService } from '../core/services/dialog.service';
 import { NotificationsService } from '../core/services/notifications.service';
 import { ThemeService } from '../core/services/theme.service';
+import { CalculatorComponent } from '../shared/ui/calculator.component';
 import { MobileNavComponent } from './mobile-nav.component';
 import { TopNavComponent } from './top-nav.component';
 
@@ -24,7 +25,7 @@ export const DESKTOP_QUERY = '(min-width: 768px)';
  */
 @Component({
   selector: 'app-layout',
-  imports: [RouterOutlet, TopNavComponent, MobileNavComponent],
+  imports: [RouterOutlet, TopNavComponent, MobileNavComponent, CalculatorComponent],
   styleUrl: './layout.component.scss',
   template: `
     <a class="skip" href="#contenido" (click)="skipToContent($event)">Saltar al contenido</a>
@@ -38,6 +39,8 @@ export const DESKTOP_QUERY = '(min-width: 768px)';
         <router-outlet />
       </div>
     </main>
+
+    <cf-calculator [sheet]="!isDesktop()" />
 
     @if (!isDesktop()) {
       <cf-mobile-nav [user]="user()" [unread]="unread()" (logout)="confirmLogout()" />
