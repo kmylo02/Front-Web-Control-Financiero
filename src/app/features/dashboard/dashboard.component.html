@@ -12,13 +12,9 @@
     </div>
   </div>
   <div class="head__actions">
-    <a class="cf-btn cf-btn--secondary" routerLink="/incomes" [queryParams]="{ nuevo: 1 }">
+    <a class="cf-btn cf-btn--primary" routerLink="/agenda" [queryParams]="{ nuevo: 1 }">
       <cf-icon name="plus" [size]="18" [strokeWidth]="2" />
-      Ingreso
-    </a>
-    <a class="cf-btn cf-btn--primary" routerLink="/expenses" [queryParams]="{ nuevo: 1 }">
-      <cf-icon name="plus" [size]="18" [strokeWidth]="2" />
-      Gasto
+      Agregar pago
     </a>
   </div>
 </header>
@@ -42,47 +38,46 @@
     </p>
   }
 
-  <section class="top" aria-label="Saldo del mes">
+  <section class="top" aria-label="Lo que falta por pagar">
     <div class="avail">
       <div class="avail__head">
-        <span class="avail__title">{{ isCurrentMonth() ? 'Disponible hoy' : 'Disponible al cierre' }}</span>
-        <span class="avail__formula">Saldo anterior + ingresos − gastos pagados</span>
+        <span class="avail__title">{{ isCurrentMonth() ? 'Por pagar este mes' : 'Pendiente del mes' }}</span>
+        <span class="avail__formula">Pagos de la agenda que aún no marcas como pagados</span>
       </div>
-      <span class="cf-num avail__value" [class.avail__value--neg]="avail().available < 0">
-        {{ avail().available < 0 ? '− ' : '' }}{{ formatMoney(avail().available) }}
-      </span>
+      <span class="cf-num avail__value">{{ formatMoney(totals().pending) }}</span>
       <dl class="avail__parts">
         <div>
-          <dt>Saldo de {{ prevMonthName() }}</dt>
-          <dd class="cf-num">{{ previousBalance() < 0 ? '− ' : '' }}{{ formatMoney(previousBalance()) }}</dd>
+          <dt>Pagos del mes</dt>
+          <dd class="cf-num">{{ formatMoney(totals().total) }}</dd>
         </div>
         <div>
-          <dt>Ingresos</dt>
-          <dd class="cf-num">+ {{ formatMoney(incomesTotal()) }}</dd>
+          <dt>Pagado</dt>
+          <dd class="cf-num">{{ formatMoney(totals().paid) }}</dd>
         </div>
         <div>
-          <dt>Gastos pagados</dt>
-          <dd class="cf-num">− {{ formatMoney(paidTotal()) }}</dd>
+          <dt>Vencidos</dt>
+          <dd class="cf-num">{{ totals().overdueCount }}</dd>
         </div>
       </dl>
       <p class="avail__after">
-        Si pagas todo lo pendiente quedarías en
-        <strong class="cf-num">{{ avail().afterPending < 0 ? '− ' : '' }}{{ formatMoney(avail().afterPending) }}</strong>
+        @if (next(); as n) {
+          Próximo pago: <strong>{{ n.name }}</strong> · {{ label(n) }} ·
+          <strong class="cf-num">{{ formatMoney(n.amount) }}</strong>
+        } @else {
+          No tienes pagos próximos por pagar.
+        }
       </p>
     </div>
 
     <div class="pair">
-      <cf-kpi-card
-        label="Ingresos del mes"
-        tone="positive"
-        [value]="formatMoney(incomesTotal())"
-        [hint]="incomeCount() + (incomeCount() === 1 ? ' ingreso registrado' : ' ingresos registrados')"
-      />
-      <cf-kpi-card
-        label="Gastos del mes"
-        [value]="formatMoney(paidTotal())"
-        [hint]="'Del día a día ' + formatMoney(regularTotal()) + ' · Agenda ' + formatMoney(totals().paid)"
-      />
+      @for (p of periods(); track p.index) {
+        <cf-kpi-card
+          [label]="title(p) + (activePeriod() === p.index ? ' · en curso' : '')"
+          [tone]="tone(p)"
+          [value]="balanceValue(p)"
+          [hint]="balanceHint(p)"
+        />
+      }
     </div>
 
     <div class="progress">
@@ -113,7 +108,7 @@
           @for (bill of agendaRows(); track bill._id) {
             <li class="item">
               <span class="item__date" [class]="'item__date--' + state(bill)">
-                <span class="cf-num item__day">{{ bill.dueDay }}</span>
+                <span class="cf-num item__day">{{ day(bill) }}</span>
                 <span class="item__mon">{{ dayText(bill) }}</span>
               </span>
               <span class="item__body">
@@ -151,10 +146,10 @@
       <section class="cf-card panel" aria-labelledby="rs-cat">
         <div class="panel__head">
           <h2 id="rs-cat" class="panel__title">Por categoría</h2>
-          <span class="panel__hint">Comprometido del mes</span>
+          <span class="panel__hint">Pagos del mes</span>
         </div>
         @if (commitments().length === 0) {
-          <p class="state" role="status">Sin gastos ni pagos este mes.</p>
+          <p class="state" role="status">Aún no hay pagos este mes.</p>
         } @else {
           <ul class="bars">
             @for (c of commitments(); track c.id) {
@@ -166,52 +161,6 @@
           </ul>
         }
       </section>
-
-      <section class="cf-card panel" aria-labelledby="rs-mov">
-        <div class="panel__head">
-          <h2 id="rs-mov" class="panel__title">Últimos movimientos</h2>
-          <a class="cf-link" routerLink="/expenses">Ver todos</a>
-        </div>
-        @if (recent().length === 0) {
-          <p class="state" role="status">Aún no hay movimientos este mes.</p>
-        } @else {
-          <ul class="list">
-            @for (m of recent(); track m.id) {
-              <li class="item">
-                <span class="item__sign" [class.item__sign--in]="m.kind === 'income'" aria-hidden="true">{{ m.kind === 'income' ? '+' : '−' }}</span>
-                <span class="item__body">
-                  <span class="item__name">{{ m.name }}</span>
-                  <span class="item__meta">{{ movementMeta(m) }}</span>
-                </span>
-                <span class="cf-num item__amount" [class.item__amount--in]="m.kind === 'income'">
-                  {{ m.kind === 'income' ? '+' : '−' }} {{ formatMoney(m.amount) }}
-                </span>
-              </li>
-            }
-          </ul>
-        }
-      </section>
     </div>
   </div>
-
-  <section class="cf-card panel" aria-labelledby="rs-year">
-    <div class="panel__head">
-      <h2 id="rs-year" class="panel__title">Ingresos vs. gastos {{ year() }}</h2>
-      <div class="legend">
-        <span><i class="legend__dot legend__dot--in"></i>Ingresos</span>
-        <span><i class="legend__dot legend__dot--out"></i>Gastos</span>
-      </div>
-    </div>
-    <div class="year" role="img" [attr.aria-label]="yearAria()">
-      @for (b of bars(); track b.month) {
-        <div class="year__col" [attr.title]="b.label + ': ingresos ' + formatMoney(b.incomes) + ', gastos ' + formatMoney(b.expenses)">
-          <div class="year__bars">
-            <span class="year__bar year__bar--in" [style.height.%]="b.incomesPct"></span>
-            <span class="year__bar year__bar--out" [style.height.%]="b.expensesPct"></span>
-          </div>
-          <span class="year__label" aria-hidden="true">{{ b.label }}</span>
-        </div>
-      }
-    </div>
-  </section>
 }

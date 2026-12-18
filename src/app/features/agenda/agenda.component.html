@@ -1,7 +1,7 @@
 <header class="head">
   <div class="head__text">
     <h1 class="head__title">Agenda de pagos</h1>
-    <p class="head__lead">Tus compromisos del mes, en orden de urgencia.</p>
+    <p class="head__lead">Qué pagar con cada sueldo, para no olvidar nada.</p>
   </div>
   <div class="head__actions">
     <div class="month" role="group" aria-label="Mes">
@@ -13,6 +13,10 @@
         <cf-icon name="chevron-right" [size]="18" [strokeWidth]="2" />
       </button>
     </div>
+    <button type="button" class="cf-btn cf-btn--secondary" aria-haspopup="dialog" [disabled]="!payLoaded()" (click)="settingsOpen.set(true)">
+      <cf-icon name="settings" [size]="18" />
+      Cobro: {{ configLabel() }}
+    </button>
     <button type="button" class="cf-btn cf-btn--secondary" [disabled]="bringing()" (click)="bringRecurring()">
       <cf-icon name="repeat" [size]="18" />
       Traer recurrentes
@@ -24,6 +28,60 @@
   </div>
 </header>
 
+@if (!loading() && !loadFailed()) {
+  <section class="periods" aria-label="Sueldos del mes" [class.periods--two]="biweekly()">
+    @for (p of periods(); track p.index) {
+      <article class="cf-card period" [attr.aria-label]="periodAria(p)">
+        <header class="period__head">
+          <h2 class="period__title">{{ title(p) }}</h2>
+          <p class="period__range">{{ range(p) }}</p>
+        </header>
+        <div class="period__salary">
+          <span class="period__salary-label">
+            Sueldo
+            @if (p.salary !== null && salaryIsDefault(p.index)) {
+              <span class="period__tag">por defecto</span>
+            }
+          </span>
+          <span class="cf-num period__salary-value">{{ p.salary !== null ? formatMoney(p.salary) : '—' }}</span>
+          <button type="button" class="cf-btn cf-btn--sm cf-btn--secondary" (click)="openSalary(p)">
+            {{ p.salary === null ? 'Registrar sueldo' : 'Ajustar' }}
+          </button>
+        </div>
+        <dl class="period__stats">
+          <div>
+            <dt>Pagos</dt>
+            <dd class="cf-num">{{ formatMoney(p.total) }}</dd>
+          </div>
+          <div>
+            <dt>Pagado</dt>
+            <dd class="cf-num">{{ formatMoney(p.paid) }}</dd>
+          </div>
+          <div>
+            <dt>Por pagar</dt>
+            <dd class="cf-num">{{ formatMoney(p.pending) }}</dd>
+          </div>
+        </dl>
+        <p class="period__balance" [class]="'period__balance period__balance--' + p.status" role="status">
+          @switch (p.status) {
+            @case ('surplus') {
+              <cf-icon name="check" [size]="18" [strokeWidth]="2" />
+            }
+            @case ('shortfall') {
+              <cf-icon name="alert-circle" [size]="18" />
+            }
+            @default {
+              <cf-icon name="info" [size]="18" />
+            }
+          }
+          {{ balance(p) }}
+        </p>
+      </article>
+    }
+  </section>
+}
+
+@if (!loadFailed()) {
 <section class="kpis" aria-label="Totales del mes">
   <cf-kpi-card raised label="Total del mes" [value]="formatMoney(totals().total)" [hint]="totals().count + ' pagos programados'" />
   <cf-kpi-card
@@ -40,6 +98,7 @@
     <cf-progress-bar [value]="totals().percent" label="Avance de pagos" />
   </div>
 </section>
+}
 
 <div class="layout">
   <section id="ag-list" class="cf-card panel" role="tabpanel" aria-label="Lista de pagos">
@@ -59,7 +118,7 @@
       <cf-empty-state icon="alert-circle" heading="No pudimos cargar la agenda" text="Revisa tu conexión e intenta de nuevo.">
         <button type="button" class="cf-btn cf-btn--secondary" (click)="load()">Reintentar</button>
       </cf-empty-state>
-    } @else if (groups().length === 0) {
+    } @else if (visibleCount() === 0) {
       @if (bills().length === 0) {
         <cf-empty-state
           icon="calendar"
@@ -72,17 +131,17 @@
         <p class="state" role="status">{{ emptyText }}</p>
       }
     } @else {
-      @for (group of groups(); track group.state) {
+      @for (section of sections(); track section.period.index) {
         <div class="group">
           <div class="group__head">
-            <h2 class="group__title" [class]="'group__title--' + group.state">{{ group.title }} · {{ group.bills.length }}</h2>
-            <span class="cf-num group__total">{{ formatMoney(group.total) }}</span>
+            <h2 class="group__title">{{ title(section.period) }} · {{ section.rows.length }}</h2>
+            <span class="cf-num group__total">{{ formatMoney(section.total) }}</span>
           </div>
           <ul class="rows">
-            @for (bill of group.bills; track bill._id) {
+            @for (bill of section.rows; track bill._id) {
               <li class="row">
                 <span class="row__date" [class]="'row__date--' + state(bill)">
-                  <span class="cf-num row__day">{{ bill.dueDay }}</span>
+                  <span class="cf-num row__day">{{ day(bill) }}</span>
                   <span class="row__mon">{{ dayText(bill).split(' ')[1] }}</span>
                 </span>
                 <span class="row__body">
@@ -91,6 +150,9 @@
                     {{ catName(bill) }}
                     @if (bill.isRecurring) {
                       <span aria-hidden="true">·</span> Mensual
+                    }
+                    @if (pinned(bill)) {
+                      <span aria-hidden="true">·</span> Fijado al sueldo {{ bill.periodOverride }}
                     }
                     <span aria-hidden="true">·</span>
                     <span [class]="'row__state row__state--' + state(bill)">{{ label(bill) }}</span>
@@ -257,6 +319,17 @@
         </select>
       </div>
 
+      @if (biweekly()) {
+        <div class="cf-field">
+          <label class="cf-label" for="ag-p">Se paga con</label>
+          <select id="ag-p" class="cf-select" (change)="onPeriod($event)">
+            @for (c of periodChoices(); track c.value) {
+              <option [value]="c.value" [selected]="fPeriod() === c.value">{{ c.label }}</option>
+            }
+          </select>
+        </div>
+      }
+
       <div class="checks">
         <label class="check">
           <input type="checkbox" [checked]="fRepeat()" (change)="onCheck('repeat', $event)" />
@@ -286,4 +359,49 @@
       </div>
     </form>
   </cf-dialog>
+}
+
+@if (salaryFor() !== null) {
+  <cf-dialog heading="Sueldo del periodo" [description]="salaryTitle()" [width]="440" (dismiss)="closeSalary()">
+    <form class="form" novalidate (submit)="saveSalary($event)">
+      <div class="cf-field">
+        <label class="cf-label" for="ag-s">Sueldo que esperas cobrar</label>
+        <div class="cf-amount">
+          <span class="cf-amount__prefix" aria-hidden="true">$</span>
+          <input
+            id="ag-s"
+            cfAutofocus
+            class="cf-input"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="0"
+            [value]="salaryText()"
+            [attr.aria-invalid]="salaryFieldError() ? 'true' : null"
+            [attr.aria-describedby]="salaryFieldError() ? 'ag-s-err' : null"
+            (input)="onSalary($event)"
+          />
+        </div>
+        @if (salaryFieldError()) {
+          <span id="ag-s-err" class="cf-field-error" role="alert">{{ salaryFieldError() }}</span>
+        }
+      </div>
+      @if (salaryError()) {
+        <p class="cf-form-alert" role="alert">{{ salaryError() }}</p>
+      }
+      <div class="cf-dialog-actions">
+        @if (salaryRemovable()) {
+          <button type="button" class="cf-btn cf-btn--secondary" [disabled]="salarySaving()" (click)="removeSalary()">Quitar</button>
+        }
+        <button type="button" class="cf-btn cf-btn--secondary" [disabled]="salarySaving()" (click)="closeSalary()">Cancelar</button>
+        <button type="submit" class="cf-btn cf-btn--primary" [disabled]="salarySaving()">
+          {{ salarySaving() ? 'Guardando…' : 'Guardar' }}
+        </button>
+      </div>
+    </form>
+  </cf-dialog>
+}
+
+@if (settingsOpen()) {
+  <app-pay-settings (closed)="settingsOpen.set(false)" (saved)="onSettingsSaved()" />
 }

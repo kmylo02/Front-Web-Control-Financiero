@@ -3,44 +3,40 @@ import { RouterLink } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
-import { Expense, Income, MONTH_NAMES, MonthlySummary, Recurring, YearlySummary } from '../../core/models';
+import { MONTH_NAMES, PeriodSalary, Recurring } from '../../core/models';
 import { BillItemsService } from '../../core/services/bill-items.service';
 import { DialogService } from '../../core/services/dialog.service';
-import { ExpensesService } from '../../core/services/expenses.service';
-import { IncomesService } from '../../core/services/incomes.service';
+import { PayConfigService } from '../../core/services/pay-config.service';
+import { PeriodSalariesService } from '../../core/services/period-salaries.service';
 import { RecurringService } from '../../core/services/recurring.service';
-import { ReportsService } from '../../core/services/reports.service';
 import { apiErrorMessage } from '../../core/utils/api-error';
 import {
   AgendaBill,
   AgendaTab,
   agendaTotals,
-  availability,
   billCategory,
+  billDay,
   billState,
   commitmentsByCategory,
   dayRef,
   groupAgenda,
   monthWord,
+  nextPayment,
   stateLabel,
   tabCounts,
 } from '../../core/utils/agenda';
-import {
-  MovementRow,
-  formatMoney,
-  recentMovements,
-  shiftMonth,
-  yearBars,
-} from '../../core/utils/movements';
+import { formatMoney, shiftMonth } from '../../core/utils/movements';
+import { balanceText, effectiveSalaries, periodTitle } from '../../core/utils/pay-periods-ui';
+import { PeriodSummary, currentPeriod, groupByPeriod } from '../../core/utils/periods';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { KpiCardComponent } from '../../shared/ui/kpi-card.component';
 import { ProgressBarComponent } from '../../shared/ui/progress-bar.component';
 import { SegmentOption, SegmentedComponent } from '../../shared/ui/segmented.component';
 
 /**
- * Resumen (§4): "Disponible hoy" una sola vez (saldo anterior + ingresos − gastos pagados),
- * cuánto quedaría si se paga lo pendiente, ingresos y gastos del mes, avance de pagos, agenda
- * con pestañas, comprometido por categoría, últimos movimientos y el año.
+ * Resumen (§4, Fase 11): qué falta por pagar este mes, cada sueldo con lo que sobra o falta,
+ * avance de pagos, agenda con pestañas y comprometido por categoría. Los gastos e ingresos del
+ * día a día están ocultos: todo sale de los pagos de la agenda y del sueldo de cada periodo.
  */
 @Component({
   selector: 'app-dashboard',
@@ -50,11 +46,10 @@ import { SegmentOption, SegmentedComponent } from '../../shared/ui/segmented.com
   imports: [IconComponent, KpiCardComponent, ProgressBarComponent, RouterLink, SegmentedComponent],
 })
 export class DashboardComponent implements OnInit {
-  private readonly reports = inject(ReportsService);
-  private readonly expensesApi = inject(ExpensesService);
-  private readonly incomesApi = inject(IncomesService);
   private readonly recurringApi = inject(RecurringService);
   private readonly billsApi = inject(BillItemsService);
+  private readonly salariesApi = inject(PeriodSalariesService);
+  private readonly pay = inject(PayConfigService);
   private readonly dialog = inject(DialogService);
 
   protected readonly formatMoney = formatMoney;
@@ -62,19 +57,15 @@ export class DashboardComponent implements OnInit {
   protected readonly year = signal(this.today().year);
   protected readonly month = signal(this.today().month);
   protected readonly monthLabel = computed(() => `${MONTH_NAMES[this.month() - 1]} ${this.year()}`);
-  protected readonly prevMonthName = computed(() => MONTH_NAMES[shiftMonth(this.year(), this.month(), -1).month - 1]);
   protected readonly isCurrentMonth = computed(() => this.year() === this.today().year && this.month() === this.today().month);
 
   protected readonly loading = signal(true);
   protected readonly failed = signal(false);
   private loadSeq = 0;
+  private loadedOnce = false;
 
-  private readonly summary = signal<MonthlySummary | null>(null);
-  private readonly prevSummary = signal<MonthlySummary | null>(null);
-  private readonly yearly = signal<YearlySummary | null>(null);
   protected readonly bills = signal<AgendaBill[]>([]);
-  private readonly expenses = signal<MovementRow[]>([]);
-  private readonly incomes = signal<MovementRow[]>([]);
+  private readonly salaries = signal<PeriodSalary[]>([]);
   protected readonly pendingRecurring = signal<Recurring[]>([]);
   protected readonly busyId = signal<string | null>(null);
 
@@ -88,30 +79,24 @@ export class DashboardComponent implements OnInit {
   protected readonly agendaGroups = computed(() => groupAgenda(this.bills(), this.today(), this.tab()));
   protected readonly agendaRows = computed(() => this.agendaGroups().flatMap(g => g.bills).slice(0, 6));
   protected readonly totals = computed(() => agendaTotals(this.bills(), this.today()));
+  protected readonly next = computed(() => nextPayment(this.bills(), this.today()));
 
-  protected readonly incomesTotal = computed(() => this.summary()?.totalIncomes ?? 0);
-  protected readonly regularTotal = computed(() => this.summary()?.totalExpenses ?? 0);
-  protected readonly paidTotal = computed(() => this.regularTotal() + this.totals().paid);
-  protected readonly previousBalance = computed(() => this.prevSummary()?.balance ?? 0);
-  protected readonly avail = computed(() =>
-    availability(this.previousBalance(), this.incomesTotal(), this.paidTotal(), this.totals().pending),
-  );
-  protected readonly incomeCount = computed(() => this.incomes().length);
-
-  protected readonly commitments = computed(() =>
-    commitmentsByCategory(
-      (this.summary()?.byCategory ?? []).map(c => ({ category: c.category as never, total: c.total })),
+  /** Un resumen por sueldo: pagos, sueldo y cuánto sobra o falta. */
+  protected readonly periods = computed<PeriodSummary<AgendaBill>[]>(() =>
+    groupByPeriod(
       this.bills(),
+      effectiveSalaries(this.salaries(), this.pay.defaultSalaries(), this.pay.config()),
+      this.year(),
+      this.month(),
+      this.pay.config(),
     ),
   );
-  protected readonly recent = computed(() => recentMovements(this.expenses(), this.incomes(), 5));
-  protected readonly bars = computed(() => yearBars(this.yearly()?.months ?? []));
-  protected readonly yearAria = computed(() => {
-    const months = this.yearly()?.months ?? [];
-    const inc = months.reduce((s, m) => s + m.incomes, 0);
-    const exp = months.reduce((s, m) => s + m.expenses, 0);
-    return `Ingresos vs. gastos ${this.year()}: ingresos ${formatMoney(inc)}, gastos ${formatMoney(exp)}.`;
-  });
+  /** Periodo en el que estamos hoy (solo tiene sentido en el mes actual y con dos sueldos). */
+  protected readonly activePeriod = computed(() =>
+    this.isCurrentMonth() && this.periods().length === 2 ? currentPeriod(this.today(), this.pay.config()) : null,
+  );
+
+  protected readonly commitments = computed(() => commitmentsByCategory([], this.bills()));
 
   constructor(title: Title) {
     title.setTitle('Resumen · Control Financiero');
@@ -128,7 +113,6 @@ export class DashboardComponent implements OnInit {
     const next = shiftMonth(this.year(), this.month(), delta);
     this.year.set(next.year);
     this.month.set(next.month);
-    this.summary.set(null);
     this.load();
   }
 
@@ -143,35 +127,28 @@ export class DashboardComponent implements OnInit {
     const seq = ++this.loadSeq;
     if (!silent) this.loading.set(true);
     this.failed.set(false);
-    const prev = shiftMonth(this.year(), this.month(), -1);
     forkJoin({
-      summary: this.reports.getMonthly(this.year(), this.month()).pipe(catchError(() => of(null))),
-      prevSummary: this.reports.getMonthly(prev.year, prev.month).pipe(catchError(() => of(null))),
-      expenses: this.expensesApi.getAll(this.year(), this.month()).pipe(catchError(() => of([] as Expense[]))),
-      incomes: this.incomesApi.getAll(this.year(), this.month()).pipe(catchError(() => of([] as Income[]))),
       bills: this.billsApi.getByMonth(this.year(), this.month()).pipe(catchError(() => of(null))),
-      yearly: this.reports.getYearly(this.year()).pipe(catchError(() => of(null))),
+      salaries: this.salariesApi.getByMonth(this.year(), this.month()).pipe(catchError(() => of(null))),
+      pay: this.pay.load().pipe(catchError(() => of(null))),
       pending: this.recurringApi.getPending().pipe(catchError(() => of([] as Recurring[]))),
     }).subscribe(r => {
       if (seq !== this.loadSeq) return;
       this.loading.set(false);
-      // Sin resumen ni agenda no hay nada confiable que mostrar.
-      if (!r.summary || !r.prevSummary || !r.bills) {
+      // Sin agenda, sueldos ni configuración de cobro se mostraría un "sobra/falta" falso.
+      if (!r.bills || !r.salaries || !r.pay) {
         // Recarga silenciosa que falla: se conservan los datos que ya había.
-        if (silent && this.summary() !== null) {
+        if (silent && this.loadedOnce) {
           void this.dialog.error('No pudimos actualizar el resumen', 'Revisa tu conexión e intenta de nuevo.');
         } else {
           this.failed.set(true);
         }
         return;
       }
-      this.summary.set(r.summary);
-      this.prevSummary.set(r.prevSummary);
-      this.expenses.set(r.expenses as unknown as MovementRow[]);
-      this.incomes.set(r.incomes as unknown as MovementRow[]);
       this.bills.set(r.bills as unknown as AgendaBill[]);
-      this.yearly.set(r.yearly);
+      this.salaries.set(r.salaries);
       this.pendingRecurring.set(r.pending);
+      this.loadedOnce = true;
     });
   }
 
@@ -190,6 +167,24 @@ export class DashboardComponent implements OnInit {
     });
   }
 
+  protected title(p: PeriodSummary<AgendaBill>): string {
+    return periodTitle(p.index, p.payDay, this.pay.config());
+  }
+  /** Valor grande de la tarjeta del sueldo: lo que sobra o falta, o "Sin sueldo". */
+  protected balanceValue(p: PeriodSummary<AgendaBill>): string {
+    if (p.balance === null) return 'Sin sueldo';
+    return `${p.status === 'shortfall' ? '− ' : ''}${formatMoney(p.balance)}`;
+  }
+  protected balanceHint(p: PeriodSummary<AgendaBill>): string {
+    return `${balanceText(p.status, p.balance)} · Pagos ${formatMoney(p.total)}`;
+  }
+  protected tone(p: PeriodSummary<AgendaBill>): 'default' | 'positive' | 'danger' {
+    return p.status === 'surplus' ? 'positive' : p.status === 'shortfall' ? 'danger' : 'default';
+  }
+
+  protected day(bill: AgendaBill): number {
+    return billDay(bill);
+  }
   protected label(bill: AgendaBill): string {
     return stateLabel(bill, this.today());
   }
@@ -201,10 +196,6 @@ export class DashboardComponent implements OnInit {
   }
   protected dayText(bill: AgendaBill): string {
     return monthWord(bill.month).slice(0, 3);
-  }
-  protected movementMeta(m: { category: string; date: string }): string {
-    const [, mm, dd] = m.date.split('-').map(Number);
-    return `${m.category} · ${dd} ${monthWord(mm).slice(0, 3)}`;
   }
   protected get emptyText(): string {
     if (this.bills().length === 0) return `Aún no hay pagos en ${this.monthLabel()}.`;

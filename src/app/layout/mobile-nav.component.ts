@@ -21,7 +21,7 @@ import { ThemePickerComponent } from './theme-picker.component';
           <cf-icon [name]="tab.icon" [size]="22" />{{ tab.label }}
         </a>
       }
-      <a class="bar__add" routerLink="/expenses" [queryParams]="{ nuevo: 1 }" aria-label="Registrar gasto">
+      <a class="bar__add" routerLink="/agenda" [queryParams]="{ nuevo: 1 }" aria-label="Agregar pago">
         <cf-icon name="plus" [size]="24" [strokeWidth]="2.2" />
       </a>
       @for (tab of tabs.slice(2); track tab.path) {

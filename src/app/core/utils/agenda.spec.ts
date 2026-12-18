@@ -3,6 +3,7 @@ import {
   agendaTotals,
   availability,
   billState,
+  billDay,
   calendarCells,
   commitmentsByCategory,
   dayAria,
@@ -110,6 +111,16 @@ describe('agenda utils', () => {
     expect(dayAria(at(16), 10)).toBe('16 de octubre, hoy');
     // Un mes que empieza lunes no lleva relleno (junio de 2026).
     expect(calendarCells(2026, 6, [], TODAY).length).toBe(30);
+  });
+
+  it('un pago del día 31 en un mes corto cae en el último día del calendario', () => {
+    const april = bill('a', 31, 100, { month: 4 });
+    expect(billDay(april)).toBe(30);
+    expect(billDay(bill('b', 15, 1))).toBe(15);
+    const cells = calendarCells(2026, 4, [april], TODAY);
+    const last = cells.filter(c => c.day > 0).at(-1)!;
+    expect(last.day).toBe(30);
+    expect(last.count).toBe(1);
   });
 
   it('comprometido por categoría suma gastos y agenda, con barra relativa', () => {

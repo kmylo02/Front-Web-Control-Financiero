@@ -1,7 +1,7 @@
 <header class="head">
   <div class="head__text">
     <h1 class="head__title">Reportes</h1>
-    <p class="head__lead">Cómo se ha movido tu dinero en {{ year() }}.</p>
+    <p class="head__lead">Cuánto has pagado de tu agenda en {{ year() }}.</p>
   </div>
   <div class="head__actions">
     <cf-segmented label="Año" [options]="yearOptions" [value]="'' + year()" (valueChange)="pickYear($event)" />
@@ -21,32 +21,21 @@
 } @else if (!hasData()) {
   <cf-empty-state
     icon="bar-chart"
-    [heading]="'Aún no hay movimientos en ' + year()"
-    text="Cuando registres ingresos, gastos o pagos de agenda, aquí verás cómo se mueve tu dinero mes a mes."
+    [heading]="'Aún no hay pagos en ' + year()"
+    text="Cuando marques pagos de tu agenda como pagados, aquí verás cuánto pagas mes a mes."
   />
 } @else {
   <section class="kpis" aria-label="Totales del año">
-    <cf-kpi-card raised [label]="'Ingresos ' + year()" [value]="formatMoney(data()!.totalIncomes)" [hint]="span()" />
-    <cf-kpi-card
-      [label]="'Gastos ' + year()"
-      [value]="formatMoney(data()!.totalExpenses)"
-      [hint]="'Promedio ' + formatMoney(data()!.averageMonthlyExpense) + ' al mes'"
-    />
-    <cf-kpi-card
-      label="Balance del año"
-      [value]="formatMoney(data()!.balance)"
-      [tone]="data()!.balance < 0 ? 'danger' : 'positive'"
-      hint="Lo que has ahorrado"
-    />
-    <cf-kpi-card label="Tasa de ahorro" [value]="rateText(data()!.savingsRate)" hint="De cada $100 que entran" />
+    <cf-kpi-card raised [label]="'Pagado en ' + year()" [value]="formatMoney(totals().total)" [hint]="span()" />
+    <cf-kpi-card label="Promedio mensual" [value]="formatMoney(totals().average)" [hint]="'En ' + totals().activeMonths + (totals().activeMonths === 1 ? ' mes con pagos' : ' meses con pagos')" />
+    <cf-kpi-card label="Mes con más pagos" [value]="topMonthName()" />
   </section>
 
   <section class="cf-card chart" aria-labelledby="rp-chart">
     <div class="chart__head">
       <h2 id="rp-chart" class="chart__title">Mes a mes</h2>
       <div class="chart__key">
-        <span class="key"><i class="key__dot key__dot--inc"></i>Ingresos</span>
-        <span class="key"><i class="key__dot key__dot--exp"></i>Gastos</span>
+        <span class="key"><i class="key__dot key__dot--paid"></i>Pagado</span>
         <span class="chart__hint">Toca un mes para ver su detalle</span>
       </div>
     </div>
@@ -69,8 +58,7 @@
               (click)="pickMonth(b.month)"
             >
               <span class="bar__cols">
-                <span class="bar__col bar__col--inc" [style.height.%]="b.incPct"></span>
-                <span class="bar__col bar__col--exp" [style.height.%]="b.expPct"></span>
+                <span class="bar__col bar__col--paid" [style.height.%]="b.paidPct"></span>
               </span>
               <span class="bar__label">{{ b.short }}</span>
             </button>
@@ -85,44 +73,24 @@
       <h2 id="rp-month" class="detail__title">{{ selName() }} {{ year() }}</h2>
       @if (detail(); as d) {
         <dl class="dl">
-          <div><dt>Ingresos</dt><dd class="cf-num">{{ formatMoney(d.incomes) }}</dd></div>
-          <div><dt>Gastos del día a día</dt><dd class="cf-num">{{ formatMoney(d.movementExpenses) }}</dd></div>
-          <div><dt>Pagos de agenda</dt><dd class="cf-num">{{ formatMoney(d.agendaPaid) }}</dd></div>
-          <div class="dl__total">
-            <dt>Balance</dt>
-            <dd class="cf-num" [class.neg]="d.balance < 0">{{ signedMoney(d.balance) }}</dd>
-          </div>
+          <div class="dl__total"><dt>Pagos de agenda</dt><dd class="cf-num">{{ formatMoney(d.agendaPaid) }}</dd></div>
         </dl>
       }
       @if (inProgress()) {
-        <p class="note">Mes en curso: faltan pagos de la agenda por registrar.</p>
+        <p class="note">Mes en curso: aún pueden faltar pagos por marcar.</p>
       }
     </section>
 
-    <section class="compare" aria-label="Comparaciones">
+    <section class="compare" aria-label="Comparación">
       <div class="cf-card cmp">
-        <span class="cmp__label">Gastos frente a {{ prevName() || 'el mes anterior' }}</span>
+        <span class="cmp__label">{{ prevName() ? 'Pagos frente a ' + prevName().toLowerCase() : 'Pagos frente al mes anterior' }}</span>
         <div class="cmp__row">
           <span class="cmp__chip" [class]="'cmp__chip cmp__chip--' + comparison().tone">{{ comparison().label }}</span>
           @if (comparison().previous !== null) {
-            <span class="cf-num cmp__vs">{{ formatMoney(detail()!.expenses) }} vs. {{ formatMoney(comparison().previous!) }}</span>
+            <span class="cf-num cmp__vs">{{ formatMoney(detail()!.agendaPaid) }} vs. {{ formatMoney(comparison().previous!) }}</span>
           }
         </div>
         <span class="cmp__help">{{ comparison().help }}</span>
-      </div>
-      <div class="cf-card cmp">
-        <span class="cmp__label">Frente a {{ selName().toLowerCase() }} de {{ year() - 1 }}</span>
-        @if (yearAgo(); as ya) {
-          <div class="cmp__row">
-            <span class="cmp__chip" [class]="'cmp__chip cmp__chip--' + ((ya.change ?? 0) > 0 ? 'up' : (ya.change ?? 0) < 0 ? 'down' : 'flat')">
-              {{ ya.change === null ? '—' : ya.change > 0 ? '↑ ' + ya.change + '% más' : ya.change < 0 ? '↓ ' + -ya.change + '% menos' : 'Igual' }}
-            </span>
-            <span class="cf-num cmp__vs">{{ formatMoney(detail()!.expenses) }} vs. {{ formatMoney(ya.total) }}</span>
-          </div>
-        } @else {
-          <span class="cmp__none">Aún no hay datos de {{ year() - 1 }}</span>
-          <span class="cmp__help">La comparación anual aparece cuando lleves un año registrando.</span>
-        }
       </div>
     </section>
   </div>
@@ -134,20 +102,14 @@
         <thead>
           <tr>
             <th scope="col">Mes</th>
-            <th scope="col" class="num">Ingresos</th>
-            <th scope="col" class="num">Gastos</th>
-            <th scope="col" class="num">Balance</th>
-            <th scope="col" class="num">Ahorro</th>
+            <th scope="col" class="num">Pagado</th>
           </tr>
         </thead>
         <tbody>
           @for (r of rows(); track r.month) {
             <tr [class.on]="sel() === r.month">
               <th scope="row">{{ monthNames[r.month - 1] }}</th>
-              <td class="num cf-num">{{ formatMoney(r.incomes) }}</td>
-              <td class="num cf-num">{{ formatMoney(r.expenses) }}</td>
-              <td class="num cf-num" [class.neg]="r.balance < 0">{{ signedMoney(r.balance) }}</td>
-              <td class="num cf-num">{{ rateText(r.savingsRate) }}</td>
+              <td class="num cf-num">{{ formatMoney(r.agendaPaid) }}</td>
             </tr>
           }
         </tbody>

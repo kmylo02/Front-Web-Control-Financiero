@@ -44,8 +44,8 @@ describe('notifications utils', () => {
   });
 
   it('resuelve la acción según el destino', () => {
-    expect(notifAction('/budgets', 'web')).toEqual({ label: 'Ver presupuesto', path: '/budgets' });
-    expect(notifAction('/budgets', 'mobile')).toEqual({ label: 'Ver presupuesto', path: '/tabs/presupuesto' });
+    expect(notifAction('/budgets', 'web')).toEqual({ label: 'Ir a la agenda', path: '/agenda' });
+    expect(notifAction('/budgets', 'mobile')).toEqual({ label: 'Ir a la agenda', path: '/tabs/agenda' });
     expect(notifAction('/desconocido', 'web')).toBeNull();
     expect(notifAction(null, 'web')).toBeNull();
   });

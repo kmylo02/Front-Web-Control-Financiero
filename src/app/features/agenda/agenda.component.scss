@@ -483,3 +483,123 @@
     color: var(--cf-text-3);
   }
 }
+
+// ── Sueldos por periodo (Fase 11) ────────────────────────────────────────
+.periods {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+
+  &--two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    @media (max-width: 899.98px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+
+.period {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+
+  &__head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 18px;
+    letter-spacing: -0.01em;
+  }
+
+  &__range {
+    margin: 0;
+    font-size: 13px;
+    color: var(--cf-text-3);
+  }
+
+  &__salary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  &__salary-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    color: var(--cf-text-2);
+  }
+
+  &__tag {
+    padding: 2px 8px;
+    border-radius: var(--cf-radius-pill);
+    background: var(--cf-segment-bg);
+    font-size: 12px;
+    color: var(--cf-text-2);
+  }
+
+  &__salary-value {
+    margin-right: auto;
+    font-family: var(--cf-font-display);
+    font-size: 22px;
+    font-weight: 700;
+  }
+
+  &__stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+
+    div {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    dt {
+      font-size: 12px;
+      color: var(--cf-text-3);
+    }
+
+    dd {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  // Sobra / falta: el texto y el icono dicen lo mismo que el color.
+  &__balance {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: var(--cf-radius-control);
+    background: var(--cf-surface-muted);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--cf-text-2);
+
+    &--surplus {
+      background: var(--cf-positive-bg);
+      color: var(--cf-positive-strong);
+    }
+
+    &--shortfall {
+      background: var(--cf-danger-bg);
+      color: var(--cf-danger);
+    }
+  }
+}

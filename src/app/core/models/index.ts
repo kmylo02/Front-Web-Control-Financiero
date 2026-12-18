@@ -15,6 +15,18 @@ export interface User {
 
 export interface UserPreferences {
   themePreference: ThemePreference;
+  /** Cobro (Fase 11). Opcionales: una respuesta anterior a la fase no los trae. */
+  payFrequency?: 'monthly' | 'biweekly';
+  payDays?: number[];
+  defaultSalaries?: number[];
+}
+
+/** Sueldo esperado de un periodo de pago de un mes. */
+export interface PeriodSalary {
+  year: number;
+  month: number;
+  periodIndex: 1 | 2;
+  amount: number;
 }
 
 export interface AuthResponse {
@@ -164,6 +176,8 @@ export interface BillItem {
   paidAt?: string;
   isRecurring: boolean;
   notes: string;
+  /** Sueldo (1 o 2) con el que se paga, fijado a mano. Ausente = automático. */
+  periodOverride?: 1 | 2;
 }
 
 export const MONTH_NAMES = [

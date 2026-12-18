@@ -29,23 +29,15 @@ export const APP_ROUTES: Routes = [
         path: 'dashboard',
         loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent),
       },
-      {
-        path: 'expenses',
-        data: { kind: 'expense' },
-        loadComponent: () => import('./features/movements/movements.component').then(m => m.MovementsComponent),
-      },
-      {
-        path: 'incomes',
-        data: { kind: 'income' },
-        loadComponent: () => import('./features/movements/movements.component').then(m => m.MovementsComponent),
-      },
+      // Ocultas en la Fase 11 (la app es una agenda de pagos por sueldo). Sus pantallas siguen en
+      // features/movements y features/budgets: para retomarlas, volver a apuntar estas rutas a ellas
+      // (ver git: commit anterior de este archivo) y devolverlas a layout/nav-items.ts.
+      { path: 'expenses', redirectTo: 'agenda', pathMatch: 'full' },
+      { path: 'incomes', redirectTo: 'agenda', pathMatch: 'full' },
+      { path: 'budgets', redirectTo: 'agenda', pathMatch: 'full' },
       {
         path: 'recurring',
         loadComponent: () => import('./features/recurring/recurring.component').then(m => m.RecurringComponent),
-      },
-      {
-        path: 'budgets',
-        loadComponent: () => import('./features/budgets/budgets.component').then(m => m.BudgetsComponent),
       },
       {
         path: 'reports',

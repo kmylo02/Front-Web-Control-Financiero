@@ -103,7 +103,8 @@ export interface NotifAction {
 
 const ACTIONS: Record<string, { label: string; web: string; mobile: string }> = {
   '/agenda': { label: 'Ir a la agenda', web: '/agenda', mobile: '/tabs/agenda' },
-  '/budgets': { label: 'Ver presupuesto', web: '/budgets', mobile: '/tabs/presupuesto' },
+  // Presupuesto está oculto (Fase 11): un aviso viejo de presupuesto lleva a la agenda.
+  '/budgets': { label: 'Ir a la agenda', web: '/agenda', mobile: '/tabs/agenda' },
   '/recurring': { label: 'Ver recurrentes', web: '/recurring', mobile: '/tabs/recurrentes' },
 };
 
@@ -135,10 +136,10 @@ export function dueDaysLabel(days: number): string {
 
 export type PrefToggleKey = 'due' | 'overdue' | 'budget' | 'recurring' | 'email';
 
+/** Presupuesto no aparece: su pantalla está oculta (Fase 11). La preferencia sigue guardándose. */
 export const PREF_ROWS: readonly { key: PrefToggleKey; label: string; hint: string }[] = [
   { key: 'due', label: 'Pagos próximos', hint: 'Te avisamos antes de que venza un pago de la agenda.' },
   { key: 'overdue', label: 'Pagos vencidos', hint: 'Un aviso por cada pago que pasó su fecha sin pagarse.' },
-  { key: 'budget', label: 'Presupuesto', hint: 'Cuando llegas al 80 % de tu límite y cuando lo excedes.' },
   { key: 'recurring', label: 'Recurrentes generados', hint: 'Cuando una regla agrega pagos o te pide confirmar uno.' },
   { key: 'email', label: 'Copia por correo', hint: 'Recibes también cada aviso nuevo en tu correo.' },
 ];

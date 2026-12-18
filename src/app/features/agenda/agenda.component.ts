@@ -1,10 +1,14 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { forkJoin } from 'rxjs';
 import { Title } from '@angular/platform-browser';
-import { BillItem, Category, MONTH_NAMES } from '../../core/models';
+import { BillItem, Category, MONTH_NAMES, PeriodSalary } from '../../core/models';
 import { BillItemsService } from '../../core/services/bill-items.service';
 import { CategoriesService } from '../../core/services/categories.service';
 import { DialogService } from '../../core/services/dialog.service';
+import { PayConfigService } from '../../core/services/pay-config.service';
+import { PeriodSalariesService } from '../../core/services/period-salaries.service';
 import { apiErrorMessage } from '../../core/utils/api-error';
 import {
   AgendaBill,
@@ -13,12 +17,13 @@ import {
   MAX_BILL_NAME,
   agendaTotals,
   billCategory,
+  billDay,
   billState,
   calendarCells,
   dayAria,
   dayRef,
   defaultBillDate,
-  groupAgenda,
+  matchesTab,
   hasBillErrors,
   monthBounds,
   monthWord,
@@ -28,19 +33,32 @@ import {
   validateBill,
 } from '../../core/utils/agenda';
 import { formatAmountInput, formatMoney, parseAmount, shiftMonth } from '../../core/utils/movements';
+import {
+  balanceText,
+  effectiveSalaries,
+  payConfigLabel,
+  periodChoiceLabel,
+  periodRange,
+  periodSummaryAria,
+  periodTitle,
+  validateSalary,
+} from '../../core/utils/pay-periods-ui';
+import { PeriodIndex, PeriodSummary, autoPeriodOf, groupByPeriod, isValidOverride, periodCount } from '../../core/utils/periods';
 import { DialogComponent } from '../../shared/ui/dialog.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { KpiCardComponent } from '../../shared/ui/kpi-card.component';
 import { ProgressBarComponent } from '../../shared/ui/progress-bar.component';
 import { SegmentOption, SegmentedComponent } from '../../shared/ui/segmented.component';
+import { PaySettingsComponent } from './pay-settings.component';
 
 const WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
 /**
- * Agenda de pagos (§4): KPIs del mes, lista agrupada Vencidos / Próximos / Pagados, calendario
- * que empieza el lunes (tocar un día filtra), próximo pago, "Traer recurrentes" y el formulario
- * de pago en un modal. El estado de cada pago se calcula con la fecha de hoy.
+ * Agenda de pagos (§4, Fase 11): qué pagar con cada sueldo. Una tarjeta por periodo de cobro (mensual
+ * o quincenal) con el sueldo, lo que suman los pagos y cuánto sobra o falta; la lista agrupa los pagos
+ * por sueldo; calendario que empieza el lunes (tocar un día filtra), próximo pago, "Traer recurrentes"
+ * y el formulario de pago en un modal. El estado de cada pago se calcula con la fecha de hoy.
  */
 @Component({
   selector: 'app-agenda',
@@ -52,6 +70,7 @@ const WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
     EmptyStateComponent,
     IconComponent,
     KpiCardComponent,
+    PaySettingsComponent,
     ProgressBarComponent,
     RouterLink,
     SegmentedComponent,
@@ -62,6 +81,10 @@ export class AgendaComponent implements OnInit {
   private readonly categoriesApi = inject(CategoriesService);
   private readonly dialog = inject(DialogService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly pay = inject(PayConfigService);
+  private readonly salariesApi = inject(PeriodSalariesService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   protected readonly formatMoney = formatMoney;
   protected readonly weekdays = WEEKDAYS;
@@ -72,6 +95,10 @@ export class AgendaComponent implements OnInit {
   protected readonly month = signal(this.today().month);
   protected readonly monthLabel = computed(() => `${MONTH_NAMES[this.month() - 1]} ${this.year()}`);
 
+  protected readonly config = this.pay.config;
+  protected readonly configLabel = computed(() => payConfigLabel(this.config()));
+  protected readonly biweekly = computed(() => periodCount(this.config()) === 2);
+  protected readonly salaries = signal<PeriodSalary[]>([]);
   protected readonly bills = signal<AgendaBill[]>([]);
   protected readonly categories = signal<Category[]>([]);
   protected readonly loading = signal(true);
@@ -91,7 +118,21 @@ export class AgendaComponent implements OnInit {
     { value: 'paid', label: 'Pagados', count: this.counts().paid },
     { value: 'all', label: 'Todos', count: this.counts().all },
   ]);
-  protected readonly groups = computed(() => groupAgenda(this.bills(), this.today(), this.tab(), this.dayFilter()));
+  /** Sueldo de cada periodo: el del mes si se registró, si no el que se precarga por defecto. */
+  private readonly salaryRows = computed(() => effectiveSalaries(this.salaries(), this.pay.defaultSalaries(), this.config()));
+  protected readonly periods = computed<PeriodSummary<AgendaBill>[]>(() =>
+    groupByPeriod(this.bills(), this.salaryRows(), this.year(), this.month(), this.config()),
+  );
+  /** Los pagos de cada sueldo que pasan la pestaña y el día elegidos. Los periodos vacíos se omiten. */
+  protected readonly sections = computed(() =>
+    this.periods()
+      .map(p => {
+        const rows = p.bills.filter(b => matchesTab(b, this.tab()) && (this.dayFilter() === null || billDay(b) === this.dayFilter()));
+        return { period: p, rows, total: rows.reduce((sum, b) => sum + b.amount, 0) };
+      })
+      .filter(section => section.rows.length > 0),
+  );
+  protected readonly visibleCount = computed(() => this.sections().reduce((n, section) => n + section.rows.length, 0));
   protected readonly cells = computed(() => calendarCells(this.year(), this.month(), this.bills(), this.today()));
   protected readonly next = computed(() => nextPayment(this.bills(), this.today()));
 
@@ -104,6 +145,8 @@ export class AgendaComponent implements OnInit {
   protected readonly fCategory = signal('');
   protected readonly fRepeat = signal(false);
   protected readonly fPaid = signal(false);
+  /** 'auto' = según la fecha; '1' o '2' = fijado a un sueldo (solo si cobra quincenal). */
+  protected readonly fPeriod = signal<'auto' | '1' | '2'>('auto');
   protected readonly tried = signal(false);
   protected readonly saving = signal(false);
   protected readonly serverError = signal('');
@@ -123,6 +166,16 @@ export class AgendaComponent implements OnInit {
       this.month(),
     ),
   );
+  /** Opciones de "Se paga con": automático (con a qué sueldo cae hoy esa fecha) y cada sueldo. */
+  protected readonly periodChoices = computed(() => {
+    const day = Number(this.fDate().slice(8, 10)) || 1;
+    const auto = autoPeriodOf(day, this.year(), this.month(), this.config());
+    return [
+      { value: 'auto', label: `Automático · según la fecha (Sueldo ${auto})` },
+      { value: '1', label: periodChoiceLabel(1, this.config()) },
+      { value: '2', label: periodChoiceLabel(2, this.config()) },
+    ];
+  });
   /** Categorías de gasto activas, más la actual del pago si ya está inactiva. */
   protected readonly formCategories = computed(() => {
     const list = this.categories().map(c => ({ id: c._id, name: c.name }));
@@ -139,6 +192,17 @@ export class AgendaComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    // La configuración de cobro llega aparte: mientras tanto rige la mensual por defecto.
+    this.pay.load().subscribe({
+      error: () =>
+        void this.dialog.error('No pudimos cargar tu configuración de cobro', 'Mostramos un solo sueldo por mes. Recarga la página.'),
+    });
+    // El "+" de la barra móvil llega con `?nuevo=1`, también cuando ya estás en esta pantalla.
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      if (!params.has('nuevo')) return;
+      this.openNew();
+      void this.router.navigate([], { queryParams: { nuevo: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    });
     this.categoriesApi.getActive('expense').subscribe({
       next: list => this.categories.set(list),
       error: () =>
@@ -159,9 +223,13 @@ export class AgendaComponent implements OnInit {
     const key = `${this.year()}-${this.month()}`;
     if (!silent) this.loading.set(true);
     this.loadFailed.set(false);
-    this.api.getByMonth(this.year(), this.month()).subscribe({
-      next: rows => {
+    forkJoin({
+      rows: this.api.getByMonth(this.year(), this.month()),
+      salaries: this.salariesApi.getByMonth(this.year(), this.month()),
+    }).subscribe({
+      next: ({ rows, salaries }) => {
         if (seq !== this.loadSeq) return;
+        this.salaries.set(salaries);
         this.bills.set(rows as unknown as AgendaBill[]);
         this.loadedKey = key;
         this.loading.set(false);
@@ -181,6 +249,9 @@ export class AgendaComponent implements OnInit {
     this.year.set(next.year);
     this.month.set(next.month);
     this.dayFilter.set(null);
+    // El mes nuevo no se muestra con los pagos y sueldos del anterior mientras carga o si falla.
+    this.bills.set([]);
+    this.salaries.set([]);
     this.load();
   }
 
@@ -188,7 +259,11 @@ export class AgendaComponent implements OnInit {
     const selecting = this.dayFilter() !== day;
     this.dayFilter.set(selecting ? day : null);
     // Si el día elegido solo tiene pagos de otra pestaña, se muestran todos.
-    if (selecting && this.groups().length === 0) this.tab.set('all');
+    if (selecting && this.visibleCount() === 0) this.tab.set('all');
+  }
+
+  protected day(bill: AgendaBill): number {
+    return billDay(bill);
   }
 
   protected state(bill: AgendaBill) {
@@ -201,10 +276,30 @@ export class AgendaComponent implements OnInit {
     return billCategory(bill)?.name ?? 'Sin categoría';
   }
   protected dayText(bill: AgendaBill): string {
-    return `${bill.dueDay} ${monthWord(bill.month).slice(0, 3)}`;
+    return `${billDay(bill)} ${monthWord(bill.month).slice(0, 3)}`;
   }
   protected aria(cell: { day: number; count: number; dot: unknown; isToday: boolean }): string {
     return dayAria(cell as never, this.month());
+  }
+
+  protected title(p: PeriodSummary<AgendaBill>): string {
+    return periodTitle(p.index, p.payDay, this.config());
+  }
+  protected range(p: PeriodSummary<AgendaBill>): string {
+    return periodRange(p.index, this.year(), this.month(), this.config());
+  }
+  protected balance(p: PeriodSummary<AgendaBill>): string {
+    return balanceText(p.status, p.balance);
+  }
+  protected periodAria(p: PeriodSummary<AgendaBill>): string {
+    return periodSummaryAria(p, this.config());
+  }
+  /** El pago está fijado a mano a un sueldo (solo se nota en quincenal). */
+  protected pinned(bill: AgendaBill): boolean {
+    return this.biweekly() && isValidOverride(bill.periodOverride, this.config());
+  }
+  protected salaryIsDefault(index: PeriodIndex): boolean {
+    return this.salaryRows().some(r => r.periodIndex === index && r.isDefault);
   }
 
   protected get nextWhen(): string {
@@ -246,6 +341,7 @@ export class AgendaComponent implements OnInit {
     this.fCategory.set('');
     this.fRepeat.set(false);
     this.fPaid.set(false);
+    this.fPeriod.set('auto');
     this.openForm();
   }
 
@@ -257,6 +353,7 @@ export class AgendaComponent implements OnInit {
     this.fCategory.set(billCategory(bill)?._id ?? '');
     this.fRepeat.set(bill.isRecurring);
     this.fPaid.set(bill.status === 'paid');
+    this.fPeriod.set(isValidOverride(bill.periodOverride, this.config()) ? (String(bill.periodOverride) as '1' | '2') : 'auto');
     this.openForm();
   }
 
@@ -287,6 +384,10 @@ export class AgendaComponent implements OnInit {
     this.fCategory.set((event.target as HTMLSelectElement).value);
     this.serverError.set('');
   }
+  protected onPeriod(event: Event): void {
+    this.fPeriod.set((event.target as HTMLSelectElement).value as 'auto' | '1' | '2');
+    this.serverError.set('');
+  }
   protected onCheck(target: 'repeat' | 'paid', event: Event): void {
     (target === 'repeat' ? this.fRepeat : this.fPaid).set((event.target as HTMLInputElement).checked);
   }
@@ -308,11 +409,15 @@ export class AgendaComponent implements OnInit {
       notes: this.editing()?.notes ?? '',
       // null = "Sin categoría" (al editar, quita la anterior).
       categoryId: this.fCategory() || null,
+      // Quincenal: el sueldo elegido, o null para volver al automático. Mensual: no se envía (conserva lo guardado).
+      ...(this.biweekly() ? { periodOverride: this.fPeriod() === 'auto' ? null : (Number(this.fPeriod()) as 1 | 2) } : {}),
     };
     const editing = this.editing();
     this.saving.set(true);
     this.serverError.set('');
-    const request = editing ? this.api.update(editing._id, body as Partial<BillItem>) : this.api.create(body as Partial<BillItem>);
+    const request = editing
+      ? this.api.update(editing._id, body as unknown as Partial<BillItem>)
+      : this.api.create(body as unknown as Partial<BillItem>);
     request.subscribe({
       next: () => {
         this.saving.set(false);
@@ -326,6 +431,85 @@ export class AgendaComponent implements OnInit {
       error: (err: unknown) => {
         this.saving.set(false);
         this.serverError.set(apiErrorMessage(err, 'No pudimos guardar. Intenta de nuevo.'));
+      },
+    });
+  }
+
+  // ── Cobro y sueldo ─────────────────────────────────────────────────
+  protected readonly settingsOpen = signal(false);
+  protected readonly payLoaded = this.pay.loaded;
+
+  protected onSettingsSaved(): void {
+    this.settingsOpen.set(false);
+    void this.dialog.success('Cobro actualizado', this.configLabel());
+  }
+
+  protected readonly salaryFor = signal<PeriodIndex | null>(null);
+  protected readonly salaryText = signal('');
+  protected readonly salaryTried = signal(false);
+  protected readonly salarySaving = signal(false);
+  protected readonly salaryError = signal('');
+  protected readonly salaryFieldError = computed(() => (this.salaryTried() ? validateSalary(this.salaryText()) : undefined));
+  protected readonly salaryTitle = computed(() => {
+    const index = this.salaryFor();
+    const p = index ? this.periods().find(x => x.index === index) : null;
+    return p ? this.title(p) : '';
+  });
+  /** Hay un sueldo registrado para este mes (no solo el precargado): se puede quitar. */
+  protected readonly salaryRemovable = computed(() => this.salaries().some(s => s.periodIndex === this.salaryFor()));
+
+  protected openSalary(p: PeriodSummary<AgendaBill>): void {
+    this.salaryFor.set(p.index);
+    this.salaryText.set(p.salary !== null ? formatAmountInput(String(Math.round(p.salary))) : '');
+    this.salaryTried.set(false);
+    this.salaryError.set('');
+  }
+
+  protected closeSalary(): void {
+    if (!this.salarySaving()) this.salaryFor.set(null);
+  }
+
+  protected onSalary(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    input.value = formatAmountInput(input.value);
+    this.salaryText.set(input.value);
+    this.salaryError.set('');
+  }
+
+  protected saveSalary(event: Event): void {
+    event.preventDefault();
+    const index = this.salaryFor();
+    if (!index || this.salarySaving()) return;
+    this.salaryTried.set(true);
+    if (validateSalary(this.salaryText())) return;
+    this.salarySaving.set(true);
+    this.salaryError.set('');
+    this.salariesApi.set(this.year(), this.month(), index, parseAmount(this.salaryText())).subscribe({
+      next: saved => {
+        this.salarySaving.set(false);
+        this.salaryFor.set(null);
+        this.salaries.update(list => [...list.filter(s => s.periodIndex !== saved.periodIndex), saved]);
+      },
+      error: (err: unknown) => {
+        this.salarySaving.set(false);
+        this.salaryError.set(apiErrorMessage(err, 'No pudimos guardar el sueldo. Intenta de nuevo.'));
+      },
+    });
+  }
+
+  protected removeSalary(): void {
+    const index = this.salaryFor();
+    if (!index || this.salarySaving()) return;
+    this.salarySaving.set(true);
+    this.salariesApi.remove(this.year(), this.month(), index).subscribe({
+      next: () => {
+        this.salarySaving.set(false);
+        this.salaryFor.set(null);
+        this.salaries.update(list => list.filter(s => s.periodIndex !== index));
+      },
+      error: (err: unknown) => {
+        this.salarySaving.set(false);
+        this.salaryError.set(apiErrorMessage(err, 'No pudimos quitar el sueldo. Intenta de nuevo.'));
       },
     });
   }

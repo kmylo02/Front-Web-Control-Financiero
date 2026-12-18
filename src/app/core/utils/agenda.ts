@@ -3,6 +3,7 @@
  * grupos Vencidos/Próximos/Pagados, calendario del mes y comprometido por categoría.
  * Sin Angular: se comparte con la app móvil.
  */
+import { effectiveDueDay } from './periods';
 
 export type BillState = 'overdue' | 'upcoming' | 'paid';
 export type AgendaTab = 'pending' | 'paid' | 'all';
@@ -25,6 +26,8 @@ export interface AgendaBill {
   isRecurring: boolean;
   notes?: string;
   categoryId?: AgendaCategory | string | null;
+  /** Sueldo (1 o 2) fijado a mano; ausente = según el día de vencimiento. */
+  periodOverride?: 1 | 2 | null;
 }
 
 /** Día de calendario (sin hora): "hoy" en la zona de la persona. */
@@ -45,6 +48,11 @@ const DAY_MS = 86_400_000;
  * Días entre hoy y la fecha de pago (negativo = ya pasó). Un vencimiento del 31 cae el último
  * día de los meses cortos, igual que en el backend (`effectiveDay`): no se desborda al mes siguiente.
  */
+/** Día del mes en que vence de verdad: un 31 en un mes corto cae el último día. */
+export function billDay(bill: Pick<AgendaBill, 'year' | 'month' | 'dueDay'>): number {
+  return effectiveDueDay(bill.dueDay, bill.year, bill.month);
+}
+
 export function daysUntil(bill: Pick<AgendaBill, 'year' | 'month' | 'dueDay'>, today: DayRef): number {
   const due = Math.min(bill.dueDay, new Date(Date.UTC(bill.year, bill.month, 0)).getUTCDate());
   return Math.round((utc(bill.year, bill.month, due) - utc(today.year, today.month, today.day)) / DAY_MS);
@@ -142,8 +150,8 @@ export function groupAgenda(
   dayFilter: number | null = null,
 ): AgendaGroup[] {
   const visible = bills
-    .filter(b => matchesTab(b, tab) && (dayFilter === null || b.dueDay === dayFilter))
-    .sort((a, b) => a.dueDay - b.dueDay || a.name.localeCompare(b.name, 'es'));
+    .filter(b => matchesTab(b, tab) && (dayFilter === null || billDay(b) === dayFilter))
+    .sort((a, b) => billDay(a) - billDay(b) || a.name.localeCompare(b.name, 'es'));
   return GROUPS.map(g => {
     const rows = visible.filter(b => billState(b, today) === g.state);
     return { ...g, bills: rows, total: rows.reduce((s, b) => s + b.amount, 0) };
@@ -177,7 +185,7 @@ export function calendarCells(year: number, month: number, bills: readonly Agend
   const total = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const cells: CalendarCell[] = Array.from({ length: lead }, () => ({ day: 0, count: 0, dot: null, isToday: false }));
   for (let day = 1; day <= total; day++) {
-    const ofDay = bills.filter(b => b.dueDay === day);
+    const ofDay = bills.filter(b => billDay(b) === day);
     const states = ofDay.map(b => billState(b, today));
     const dot: BillState | null = states.includes('overdue')
       ? 'overdue'
