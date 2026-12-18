@@ -118,7 +118,8 @@ describe('agenda utils', () => {
     expect(billDay(april)).toBe(30);
     expect(billDay(bill('b', 15, 1))).toBe(15);
     const cells = calendarCells(2026, 4, [april], TODAY);
-    const last = cells.filter(c => c.day > 0).at(-1)!;
+    const days = cells.filter(c => c.day > 0);
+    const last = days[days.length - 1];
     expect(last.day).toBe(30);
     expect(last.count).toBe(1);
   });
