@@ -1,217 +1,230 @@
-<div class="page-header">
-  <h1>Gastos Recurrentes</h1>
-  <button class="btn btn-primary" (click)="openNew()">+ Nuevo recurrente</button>
-</div>
-
-<!-- Pendientes -->
-<div *ngIf="pending.length" class="card pending-section mb-24">
-  <h3 class="section-title">⏳ Pendientes de confirmar este mes ({{ pending.length }})</h3>
-  <div class="pending-list">
-    <div *ngFor="let rec of pending" class="pending-item">
-      <div>
-        <span class="fw-600">{{ rec.name }}</span>
-        <span class="text-muted ml-8">{{ formatCurrency(rec.amount) }}</span>
-        <span class="badge" [class.badge-info]="rec.mode==='template'" [class.badge-warning]="rec.mode==='manual'">
-          {{ modeLabel(rec.mode) }}
-        </span>
-      </div>
-      <button class="btn btn-success btn-sm" [disabled]="activatingId === rec._id" (click)="activate(rec._id)">
-        {{ activatingId === rec._id ? '...' : '✓ Confirmar' }}
-      </button>
-    </div>
+<header class="head">
+  <div class="head__text">
+    <h1 class="head__title">Recurrentes</h1>
+    <p class="head__lead">
+      Las reglas que llenan tu <a class="cf-link" routerLink="/agenda">agenda de pagos</a> cada mes: arriendo, servicios,
+      salario y todo lo que se repite.
+    </p>
   </div>
-</div>
+  <button type="button" class="cf-btn cf-btn--primary" (click)="openNew()">
+    <cf-icon name="plus" [size]="18" [strokeWidth]="2" />
+    Nuevo recurrente
+  </button>
+</header>
 
-<div *ngIf="loading" class="spinner"></div>
+<section class="kpis" aria-label="Totales fijos">
+  <cf-kpi-card
+    raised
+    label="Gastos fijos al mes"
+    [value]="formatMoney(totals().fixedOut)"
+    [hint]="totals().outCount + (totals().outCount === 1 ? ' regla activa' : ' reglas activas')"
+  />
+  <cf-kpi-card
+    label="Ingresos fijos al mes"
+    [value]="formatMoney(totals().fixedIn)"
+    [hint]="totals().inCount + (totals().inCount === 1 ? ' regla activa' : ' reglas activas')"
+  />
+  <cf-kpi-card
+    label="Te queda libre cada mes"
+    [value]="formatMoney(totals().net)"
+    tone="positive"
+    hint="Ingresos fijos − gastos fijos"
+  />
+</section>
 
-<div *ngIf="!loading" class="card">
-  <div *ngIf="recurrents.length; else empty" class="table-wrap">
-    <table>
-      <thead>
-        <tr><th>Nombre</th><th>Categoría</th><th>Tipo</th><th>Modo</th><th>Día</th><th>Estado</th><th>Monto</th><th></th></tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let rec of recurrents">
-          <td class="fw-600">{{ rec.name }}</td>
-          <td>{{ getCatName(rec) }}</td>
-          <td>
-            <span class="badge" [class.badge-danger]="rec.type==='expense'" [class.badge-success]="rec.type==='income'">
-              {{ rec.type === 'expense' ? 'Gasto' : 'Ingreso' }}
+<section id="rc-list" class="cf-card panel" role="tabpanel" aria-label="Reglas">
+  <div class="panel__top">
+    <cf-segmented label="Filtrar por tipo" controls="rc-list" [options]="tabOptions()" [(value)]="tab" />
+  </div>
+
+  @if (loading()) {
+    <p class="state" role="status">Cargando…</p>
+  } @else if (loadFailed()) {
+    <cf-empty-state icon="alert-circle" heading="No pudimos cargar los recurrentes" text="Revisa tu conexión e intenta de nuevo.">
+      <button type="button" class="cf-btn cf-btn--secondary" (click)="load()">Reintentar</button>
+    </cf-empty-state>
+  } @else if (visible().length === 0) {
+    <cf-empty-state
+      icon="repeat"
+      [heading]="emptyHeading"
+      text="Crea una regla y se agregará sola a tu agenda el día que le toca, o te avisaremos para confirmarla."
+    >
+      <button type="button" class="cf-btn cf-btn--primary" (click)="openNew()">Nuevo recurrente</button>
+    </cf-empty-state>
+  } @else {
+    <ul class="rows">
+      @for (rule of visible(); track rule._id) {
+        <li class="row" [class.row--paused]="!rule.isActive">
+          <span class="row__main">
+            <span class="row__dot" [class.row__dot--in]="rule.type === 'income'" aria-hidden="true"></span>
+            <span class="row__body">
+              <span class="row__name">{{ rule.name }}</span>
+              <span class="row__meta">{{ typeLabel[rule.type] }} · {{ catName(rule) }}</span>
             </span>
-          </td>
-          <td>
-            <span class="badge badge-info">{{ modeLabel(rec.mode) }}</span>
-          </td>
-          <td>Día {{ rec.dayOfMonth }}</td>
-          <td>
-            <span class="badge" [class.badge-success]="rec.isActive" [class.badge-warning]="!rec.isActive">
-              {{ rec.isActive ? 'Activo' : 'Pausado' }}
-            </span>
-          </td>
-          <td class="fw-600">{{ formatCurrency(rec.amount) }}</td>
-          <td>
-            <div class="d-flex gap-8 justify-end">
-              <button class="btn btn-ghost btn-icon btn-sm" (click)="openEdit(rec)">✏️</button>
-              <button class="btn btn-ghost btn-icon btn-sm" (click)="delete(rec._id)">🗑️</button>
-            </div>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-
-  <ng-template #empty>
-    <div class="empty-state">
-      <div class="empty-icon">🔄</div>
-      <h3>Sin recurrentes configurados</h3>
-      <p>Agrega tus gastos fijos como arriendo, servicios, suscripciones...</p>
-    </div>
-  </ng-template>
-</div>
-
-<!-- ── Agenda de pagos recurrentes ── -->
-<div class="agenda-section">
-
-  <!-- Navegación de mes -->
-  <div class="month-nav">
-    <button class="btn btn-ghost btn-icon" (click)="changeMonth(-1)">‹</button>
-    <span class="month-label">{{ monthLabel }}</span>
-    <button class="btn btn-ghost btn-icon" (click)="changeMonth(1)">›</button>
-  </div>
-
-  <!-- KPI Cards -->
-  <div class="agenda-kpis">
-    <div class="kpi-card">
-      <span class="kpi-label">Total mes</span>
-      <span class="kpi-value">{{ formatCurrency(billsTotal) }}</span>
-    </div>
-    <div class="kpi-card kpi-pending">
-      <span class="kpi-label">Pendiente</span>
-      <span class="kpi-value text-danger">{{ formatCurrency(billsTotalPending) }}</span>
-      <span class="kpi-sub">{{ billsPendingList.length }} pagos</span>
-    </div>
-    <div class="kpi-card kpi-paid">
-      <span class="kpi-label">Pagado</span>
-      <span class="kpi-value text-success">{{ formatCurrency(billsTotalPaid) }}</span>
-      <span class="kpi-sub">{{ billsPaidList.length }} pagos</span>
-    </div>
-    <div class="kpi-card">
-      <span class="kpi-label">Progreso</span>
-      <div class="kpi-bar">
-        <div class="kpi-bar-fill" [style.width.%]="billsPercent"></div>
-      </div>
-      <span class="kpi-sub">{{ billsPercent }}% completado</span>
-    </div>
-  </div>
-
-  <!-- Filtro por día -->
-  <div *ngIf="activeDays.length > 0" class="day-filters">
-    <button class="day-chip" [class.active]="dayFilter === null" (click)="dayFilter = null">Todos</button>
-    <button *ngFor="let d of activeDays"
-            class="day-chip"
-            [class.active]="dayFilter === d"
-            (click)="dayFilter = d">
-      Día {{ d }}
-    </button>
-  </div>
-
-  <!-- Lista filtrada -->
-  <div *ngIf="filteredBills.length > 0" class="bills-list">
-    <div *ngFor="let bill of filteredBills"
-         class="bill-row"
-         [class.bill-paid]="bill.status === 'paid'"
-         [class.bill-overdue]="isOverdue(bill)"
-         [class.bill-today]="isDueToday(bill)">
-      <div class="bill-day-col">
-        <span class="bill-day-num">{{ bill.dueDay }}</span>
-        <span class="bill-day-tag"
-              [class.tag-overdue]="isOverdue(bill)"
-              [class.tag-today]="isDueToday(bill)"
-              [class.tag-ok]="bill.status === 'paid'">
-          {{ isOverdue(bill) ? 'Venc.' : isDueToday(bill) ? 'Hoy' : bill.status === 'paid' ? 'OK' : 'día' }}
-        </span>
-      </div>
-      <span class="bill-dot" [style.background]="billCatColor(bill)"></span>
-      <div class="bill-info">
-        <span class="bill-name">{{ bill.name }}</span>
-        <span class="bill-cat text-muted">{{ billCatName(bill) }}</span>
-      </div>
-      <span class="bill-status badge"
-            [class.badge-warning]="bill.status==='pending'"
-            [class.badge-success]="bill.status==='paid'">
-        {{ bill.status === 'paid' ? 'Pagado' : 'Pendiente' }}
-      </span>
-      <span class="bill-amount fw-600">{{ formatCurrency(bill.amount) }}</span>
-      <button class="btn btn-sm"
-              [class.btn-success]="bill.status === 'pending'"
-              [class.btn-ghost]="bill.status === 'paid'"
-              (click)="toggleBill(bill)">
-        {{ bill.status === 'paid' ? '↩' : '✓ Pagar' }}
-      </button>
-    </div>
-  </div>
-
-  <div *ngIf="!loading && recurringBills.length === 0" class="empty-agenda">
-    <span>Sin pagos recurrentes agendados para este mes.</span>
-    <a routerLink="/agenda" class="btn btn-ghost btn-sm">Ir a Agenda →</a>
-  </div>
-
-</div>
-
-<!-- Modal -->
-<div class="modal-overlay" *ngIf="showModal" (click)="closeModal()">
-  <div class="modal" (click)="$event.stopPropagation()">
-    <div class="modal-header">
-      <h2>{{ editingId ? 'Editar recurrente' : 'Nuevo recurrente' }}</h2>
-      <button class="btn btn-ghost btn-icon" (click)="closeModal()">✕</button>
-    </div>
-    <form [formGroup]="form" (ngSubmit)="save()">
-      <div class="form-group"><label>Nombre</label><input formControlName="name" placeholder="Ej: Arriendo apartamento" /></div>
-      <div class="form-row">
-        <div class="form-group"><label>Monto</label><input type="number" formControlName="amount" min="1" /></div>
-        <div class="form-group"><label>Día del mes</label><input type="number" formControlName="dayOfMonth" min="1" max="28" /></div>
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label>Tipo</label>
-          <select formControlName="type">
-            <option value="expense">Gasto</option>
-            <option value="income">Ingreso</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Categoría</label>
-          <select formControlName="categoryId">
-            <option value="">Selecciona</option>
-            <option *ngFor="let cat of categories" [value]="cat._id">{{ cat.name }}</option>
-          </select>
-          <div class="quick-cat-toggle">
-            <button type="button" class="btn-link" (click)="toggleQuickCat()">
-              {{ showQuickCat ? '✕ Cancelar' : '+ Nueva categoría' }}
+          </span>
+          <span class="row__day">{{ dayText(rule.dayOfMonth) }}</span>
+          <span class="cf-num row__amount">{{ formatMoney(rule.amount) }}</span>
+          <span class="row__mode" [class]="'row__mode row__mode--' + rule.mode">{{ modeLabel(rule.mode) }}</span>
+          <span class="row__actions">
+            <cf-switch
+              [checked]="rule.isActive"
+              [disabled]="busyId() === rule._id"
+              [label]="(rule.isActive ? 'Pausar ' : 'Activar ') + rule.name"
+              (changed)="setActive(rule, $event)"
+            />
+            <button type="button" class="cf-icon-btn" [attr.aria-label]="'Editar ' + rule.name" (click)="openEdit(rule)">
+              <cf-icon name="edit" [size]="18" />
             </button>
+          </span>
+        </li>
+      }
+    </ul>
+  }
+</section>
+
+@if (formOpen()) {
+  <cf-dialog
+    [heading]="editing() ? 'Editar recurrente' : 'Nuevo recurrente'"
+    description="Algo que se repite cada mes y debe aparecer en tu agenda."
+    [width]="540"
+    (dismiss)="closeForm()"
+  >
+    <form class="form" novalidate (submit)="save($event)">
+      <div class="seg" role="radiogroup" aria-label="Tipo">
+        @for (t of types; track t) {
+          <button
+            type="button"
+            role="radio"
+            class="seg__btn"
+            [attr.aria-checked]="fType() === t"
+            (click)="pickType(t)"
+          >
+            {{ typeLabel[t] }}
+          </button>
+        }
+      </div>
+
+      <div class="cf-field">
+        <label class="cf-label" for="rc-n">Nombre</label>
+        <input
+          id="rc-n"
+          cfAutofocus
+          class="cf-input"
+          type="text"
+          autocomplete="off"
+          placeholder="Ej: Arriendo apartamento"
+          [attr.maxlength]="maxName + 20"
+          [value]="fName()"
+          [attr.aria-invalid]="tried() && errors().name ? 'true' : null"
+          [attr.aria-describedby]="tried() && errors().name ? 'rc-n-err' : null"
+          (input)="onName($event)"
+        />
+        @if (tried() && errors().name) {
+          <span id="rc-n-err" class="cf-field-error" role="alert">{{ errors().name }}</span>
+        }
+      </div>
+
+      <div class="form__row">
+        <div class="cf-field">
+          <label class="cf-label" for="rc-a">Monto</label>
+          <div class="cf-amount">
+            <span class="cf-amount__prefix" aria-hidden="true">$</span>
+            <input
+              id="rc-a"
+              class="cf-input"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="0"
+              [value]="fAmount()"
+              [attr.aria-invalid]="tried() && errors().amount ? 'true' : null"
+              [attr.aria-describedby]="tried() && errors().amount ? 'rc-a-err' : null"
+              (input)="onAmount($event)"
+            />
           </div>
-          <div *ngIf="showQuickCat" class="quick-cat-form">
-            <input #quickCatInput placeholder="Nombre de la categoría" (keyup.enter)="createQuickCat(quickCatInput.value, form.value.type || 'expense', quickCatInput)" />
-            <button type="button" class="btn btn-primary btn-sm" (click)="createQuickCat(quickCatInput.value, form.value.type || 'expense', quickCatInput)">Crear</button>
-          </div>
+          @if (tried() && errors().amount) {
+            <span id="rc-a-err" class="cf-field-error" role="alert">{{ errors().amount }}</span>
+          }
+        </div>
+        <div class="cf-field">
+          <label class="cf-label" for="rc-d">Día del mes</label>
+          <input
+            id="rc-d"
+            class="cf-input"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            max="31"
+            [value]="fDay()"
+            [attr.aria-invalid]="tried() && errors().day ? 'true' : null"
+            [attr.aria-describedby]="tried() && errors().day ? 'rc-d-err' : 'rc-d-hint'"
+            (input)="onDay($event)"
+          />
+          @if (tried() && errors().day) {
+            <span id="rc-d-err" class="cf-field-error" role="alert">{{ errors().day }}</span>
+          } @else {
+            <span id="rc-d-hint" class="hint">Del 29 en adelante cae el último día de los meses cortos.</span>
+          }
         </div>
       </div>
-      <div class="form-group">
-        <label>Modo</label>
-        <div class="mode-selector">
-          <label *ngFor="let m of modes" class="mode-option" [class.selected]="form.value.mode === m.value">
-            <input type="radio" formControlName="mode" [value]="m.value" hidden />
-            <span class="mode-label">{{ m.label }}</span>
-            <span class="mode-desc">{{ m.desc }}</span>
-          </label>
+
+      <div class="cf-field">
+        <div class="label-row">
+          <label class="cf-label" for="rc-c">Categoría</label>
+          <a class="cf-link" routerLink="/categories">Nueva categoría</a>
         </div>
+        <select
+          id="rc-c"
+          class="cf-select"
+          [attr.aria-invalid]="tried() && errors().categoryId ? 'true' : null"
+          [attr.aria-describedby]="tried() && errors().categoryId ? 'rc-c-err' : null"
+          (change)="onCategory($event)"
+        >
+          <option value="" [selected]="!fCategory()">Elige una categoría</option>
+          @for (c of formCategories(); track c.id) {
+            <option [value]="c.id" [selected]="fCategory() === c.id">{{ c.name }}</option>
+          }
+        </select>
+        @if (tried() && errors().categoryId) {
+          <span id="rc-c-err" class="cf-field-error" role="alert">{{ errors().categoryId }}</span>
+        }
       </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline" (click)="closeModal()">Cancelar</button>
-        <button type="submit" class="btn btn-primary" [disabled]="form.invalid || saving">
-          {{ saving ? 'Guardando...' : 'Guardar' }}
+
+      <fieldset class="modes">
+        <legend class="cf-label">¿Cómo se agrega cada mes?</legend>
+        <div role="radiogroup" aria-label="Modo" class="modes__list">
+          @for (m of modes; track m.value) {
+            <button
+              type="button"
+              role="radio"
+              class="mode"
+              [attr.aria-checked]="fMode() === m.value"
+              (click)="fMode.set(m.value)"
+            >
+              <span class="mode__radio" aria-hidden="true"></span>
+              <span class="mode__text">
+                <span class="mode__label">{{ m.label }}</span>
+                <span class="mode__help">{{ m.help }}</span>
+              </span>
+            </button>
+          }
+        </div>
+      </fieldset>
+
+      @if (editing()) {
+        <p class="note">Los cambios aplican a lo que se genere de aquí en adelante; los pagos ya creados no se modifican.</p>
+      }
+
+      @if (serverError()) {
+        <p class="cf-form-alert" role="alert">{{ serverError() }}</p>
+      }
+
+      <div class="cf-dialog-actions">
+        <button type="button" class="cf-btn cf-btn--secondary" [disabled]="saving()" (click)="closeForm()">Cancelar</button>
+        <button type="submit" class="cf-btn cf-btn--primary" [disabled]="saving()">
+          {{ saving() ? 'Guardando…' : editing() ? 'Guardar cambios' : 'Crear recurrente' }}
         </button>
       </div>
     </form>
-  </div>
-</div>
+  </cf-dialog>
+}

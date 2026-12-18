@@ -1,88 +1,206 @@
-<div class="page-header">
-  <div>
-    <h1>Categorías</h1>
-    <p class="text-muted">Organiza tus gastos e ingresos</p>
+<header class="head">
+  <div class="head__text">
+    <h1 class="head__title">Categorías</h1>
+    <p class="head__lead">
+      Agrupan tus gastos e ingresos. No se borran: si ya no usas una, inactívala y tu historial queda intacto.
+    </p>
   </div>
-  <button class="btn btn-primary" (click)="openNew()">+ Nueva categoría</button>
-</div>
+  <button type="button" class="cf-btn cf-btn--primary" (click)="openNew()">
+    <cf-icon name="plus" [size]="18" [strokeWidth]="2" />
+    Nueva categoría
+  </button>
+</header>
 
-<!-- Filtros -->
-<div class="filter-tabs">
-  <button class="filter-btn" [class.active]="filterType==='all'"     (click)="filterType='all'">Todas</button>
-  <button class="filter-btn" [class.active]="filterType==='expense'" (click)="filterType='expense'">Gastos</button>
-  <button class="filter-btn" [class.active]="filterType==='income'"  (click)="filterType='income'">Ingresos</button>
-  <button class="filter-btn" [class.active]="filterType==='both'"    (click)="filterType='both'">Ambos</button>
-</div>
-
-<!-- Formulario -->
-<div *ngIf="showForm" class="card form-card">
-  <h3 class="card-title">{{ editingId ? 'Editar categoría' : 'Nueva categoría' }}</h3>
-
-  <div class="form-group">
-    <label>Nombre</label>
-    <input [(ngModel)]="form.name" placeholder="Ej: Alimentación" class="form-control" />
-  </div>
-
-  <div class="form-group">
-    <label>Tipo</label>
-    <select [(ngModel)]="form.type" class="form-control">
-      <option value="expense">Gasto</option>
-      <option value="income">Ingreso</option>
-      <option value="both">Ambos</option>
-    </select>
-  </div>
-
-  <div class="form-group">
-    <label>Color</label>
-    <div class="color-grid">
-      <button *ngFor="let c of colors"
-              class="color-dot"
-              [style.background]="c"
-              [class.selected]="form.color === c"
-              (click)="form.color = c">
-      </button>
-    </div>
-  </div>
-
-  <div class="preview-row">
-    <div class="cat-preview" [style.background]="form.color + '22'" [style.border-color]="form.color">
-      <span class="cat-dot-lg" [style.background]="form.color"></span>
-      <span class="preview-name">{{ form.name || 'Nombre' }}</span>
-      <span class="badge" [ngClass]="typeClass(form.type)">{{ typeBadge(form.type) }}</span>
-    </div>
-  </div>
-
-  <div class="form-actions">
-    <button class="btn btn-ghost" (click)="cancel()">Cancelar</button>
-    <button class="btn btn-primary" (click)="save()" [disabled]="saving || !form.name.trim()">
-      {{ saving ? 'Guardando…' : (editingId ? 'Actualizar' : 'Crear') }}
-    </button>
-  </div>
-</div>
-
-<!-- Lista -->
-<div *ngIf="loading" class="spinner"></div>
-
-<div *ngIf="!loading" class="categories-grid">
-  <div *ngIf="filtered.length === 0" class="card empty-state">
-    <div class="empty-icon">🏷️</div>
-    <h3>Sin categorías</h3>
-    <p class="text-muted">Crea tu primera categoría para organizar tus movimientos.</p>
-    <button class="btn btn-primary mt-16" (click)="openNew()">+ Nueva categoría</button>
-  </div>
-
-  <div *ngFor="let cat of filtered" class="category-card card">
-    <div class="cat-left">
-      <div class="cat-dot-lg" [style.background]="cat.color"></div>
-      <div class="cat-info">
-        <span class="cat-name">{{ cat.name }}</span>
-        <span class="badge mt-4" [ngClass]="typeClass(cat.type)">{{ typeBadge(cat.type) }}</span>
+<section class="cf-card panel" aria-label="Lista de categorías">
+  <div class="toolbar">
+    <div class="toolbar__filters">
+      <cf-segmented label="Estado" [options]="tabs()" [(value)]="status" />
+      <div class="cf-chips" role="group" aria-label="Tipo">
+        @for (chip of typeChips; track chip.value) {
+          <button
+            type="button"
+            class="cf-chip"
+            [attr.aria-pressed]="typeFilter() === chip.value"
+            (click)="typeFilter.set(chip.value)"
+          >
+            {{ chip.label }}
+          </button>
+        }
       </div>
     </div>
-    <div class="cat-actions" *ngIf="!cat.isDefault">
-      <button class="btn btn-ghost btn-sm" (click)="openEdit(cat)">✏️ Editar</button>
-      <button class="btn btn-ghost btn-sm text-danger" (click)="delete(cat)">🗑️</button>
+    <div class="search">
+      <label class="cf-sr-only" for="ct-q">Buscar categoría</label>
+      <cf-icon class="search__icon" name="search" [size]="18" />
+      <input id="ct-q" class="cf-input search__input" type="search" placeholder="Buscar" [value]="query()" (input)="onQuery($event)" />
     </div>
-    <span *ngIf="cat.isDefault" class="badge badge-info">Por defecto</span>
   </div>
-</div>
+
+  @if (status() === 'inactive' && !loading()) {
+    <p class="note">
+      Las categorías inactivas no aparecen al registrar movimientos, pero conservan su historial y siguen contando en
+      reportes.
+    </p>
+  }
+
+  @if (loading()) {
+    <p class="state" role="status">Cargando categorías…</p>
+  } @else if (loadFailed()) {
+    <cf-empty-state icon="alert-circle" heading="No pudimos cargar las categorías" text="Revisa tu conexión e intenta de nuevo.">
+      <button type="button" class="cf-btn cf-btn--secondary" (click)="load()">Reintentar</button>
+    </cf-empty-state>
+  } @else if (visible().length === 0) {
+    <p class="state" role="status">{{ emptyText() }}</p>
+  } @else {
+    <ul class="grid">
+      @for (cat of visible(); track cat._id) {
+        <li class="item" [class.item--off]="!isActive(cat)">
+          <span class="item__dot" [style.background]="cat.color" aria-hidden="true">{{ initialOf(cat.name) }}</span>
+          <span class="item__body">
+            <span class="item__name-row">
+              <span class="item__name">{{ cat.name }}</span>
+              @if (cat.isDefault) {
+                <span class="item__base" title="Categoría base: no se puede renombrar">
+                  <cf-icon name="lock" [size]="14" [strokeWidth]="2.2" />
+                  <span class="cf-sr-only">Base</span>
+                </span>
+              }
+            </span>
+            <span class="item__meta cf-num">
+              <span class="item__type" [class.item__type--in]="cat.type === 'income'" [class.item__type--both]="cat.type === 'both'">{{
+                typeLabel[cat.type]
+              }}</span>
+              · {{ usesText(cat.usageCount) }}
+            </span>
+          </span>
+          @if (isActive(cat)) {
+            <span class="item__actions">
+              @if (!cat.isDefault) {
+                <button type="button" class="cf-icon-btn" [attr.aria-label]="'Editar ' + cat.name" (click)="openEdit(cat)">
+                  <cf-icon name="edit" [size]="17" />
+                </button>
+              }
+              <button
+                type="button"
+                class="cf-icon-btn"
+                [attr.aria-label]="'Inactivar ' + cat.name"
+                title="Inactivar"
+                [disabled]="busyId() === cat._id"
+                (click)="askInactivate(cat)"
+              >
+                <cf-icon name="archive" [size]="17" />
+              </button>
+            </span>
+          } @else {
+            <button
+              type="button"
+              class="cf-btn cf-btn--secondary cf-btn--sm"
+              [attr.aria-label]="'Reactivar ' + cat.name"
+              [disabled]="busyId() === cat._id"
+              (click)="reactivate(cat)"
+            >
+              Reactivar
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  }
+</section>
+
+@if (formOpen()) {
+  <cf-dialog
+    [heading]="editing() ? 'Editar categoría' : 'Nueva categoría'"
+    [description]="
+      editing()
+        ? 'El cambio de nombre o color se ve también en los movimientos anteriores.'
+        : 'Aparecerá en los formularios de gastos, ingresos y agenda.'
+    "
+    [width]="500"
+    (dismiss)="closeForm()"
+  >
+    <form class="form" novalidate (submit)="save($event)">
+      <div class="cf-field">
+        <label class="cf-label" for="ct-n">Nombre</label>
+        <input
+          id="ct-n"
+          cfAutofocus
+          class="cf-input"
+          type="text"
+          autocomplete="off"
+          placeholder="Ej: Mascotas"
+          [value]="fName()"
+          [attr.maxlength]="maxName + 10"
+          [attr.aria-invalid]="tried() && nameError() ? 'true' : null"
+          [attr.aria-describedby]="tried() && nameError() ? 'ct-n-err' : null"
+          (input)="onName($event)"
+        />
+        @if (tried() && nameError()) {
+          <span id="ct-n-err" class="cf-field-error" role="alert">{{ nameError() }}</span>
+        }
+      </div>
+
+      <div class="cf-field">
+        <span class="cf-label" id="ct-t">Se usa para</span>
+        <div class="types" role="radiogroup" aria-labelledby="ct-t" [class.types--locked]="typeLocked()">
+          @for (t of typeOptions; track t.value) {
+            <button
+              type="button"
+              role="radio"
+              class="types__opt"
+              [attr.aria-checked]="fType() === t.value"
+              [disabled]="typeLocked()"
+              (click)="pickType(t.value)"
+            >
+              {{ t.label }}
+            </button>
+          }
+        </div>
+        @if (typeLocked()) {
+          <span class="hint">El tipo no se puede cambiar porque ya tiene movimientos.</span>
+        }
+      </div>
+
+      <div class="cf-field">
+        <span class="cf-label" id="ct-c">Color</span>
+        <div class="swatches" role="radiogroup" aria-labelledby="ct-c">
+          @for (w of swatches(); track w.hex) {
+            <button
+              type="button"
+              role="radio"
+              class="swatch"
+              [style.background]="w.hex"
+              [attr.aria-checked]="fColor().toUpperCase() === w.hex.toUpperCase()"
+              [attr.aria-label]="w.name"
+              (click)="fColor.set(w.hex)"
+            >
+              @if (fColor().toUpperCase() === w.hex.toUpperCase()) {
+                <cf-icon name="check" [size]="16" [strokeWidth]="3" />
+              }
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="preview">
+        <span class="item__dot item__dot--sm" [style.background]="fColor()" aria-hidden="true">{{
+          initialOf(nameClean() || 'N')
+        }}</span>
+        <span class="preview__text">
+          <span class="preview__name">{{ nameClean() || 'Nombre de la categoría' }}</span>
+          <span class="preview__label">Vista previa</span>
+        </span>
+      </div>
+
+      @if (serverError()) {
+        <p class="cf-form-alert" role="alert">{{ serverError() }}</p>
+      }
+
+      <div class="cf-dialog-actions">
+        <button type="button" class="cf-btn cf-btn--secondary" [disabled]="saving()" (click)="closeForm()">Cancelar</button>
+        <button type="submit" class="cf-btn cf-btn--primary" [disabled]="saving()">
+          {{ saving() ? 'Guardando…' : editing() ? 'Guardar cambios' : 'Crear categoría' }}
+        </button>
+      </div>
+    </form>
+  </cf-dialog>
+}

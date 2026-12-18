@@ -1,218 +1,217 @@
-<div *ngIf="loading" class="spinner"></div>
-
-<ng-container *ngIf="!loading && summary">
-
-  <!-- Header -->
-  <div class="page-header">
-    <div>
-      <h1>Dashboard</h1>
-      <div class="month-nav">
-        <button class="month-nav-btn" (click)="changeMonth(-1)" title="Mes anterior">‹</button>
-        <span class="month-nav-label">{{ monthName }} {{ year }}</span>
-        <button class="month-nav-btn" (click)="changeMonth(1)" [disabled]="isCurrentMonth" title="Mes siguiente">›</button>
-      </div>
+<header class="head">
+  <div class="head__left">
+    <h1 class="head__title">Resumen</h1>
+    <div class="month" role="group" aria-label="Mes">
+      <button type="button" class="cf-icon-btn" aria-label="Mes anterior" (click)="changeMonth(-1)">
+        <cf-icon name="chevron-left" [size]="18" [strokeWidth]="2" />
+      </button>
+      <span class="month__label" aria-live="polite">{{ monthLabel() }}</span>
+      <button type="button" class="cf-icon-btn" aria-label="Mes siguiente" (click)="changeMonth(1)">
+        <cf-icon name="chevron-right" [size]="18" [strokeWidth]="2" />
+      </button>
     </div>
-    <a routerLink="/expenses" class="btn btn-primary">+ Nuevo gasto</a>
   </div>
+  <div class="head__actions">
+    <a class="cf-btn cf-btn--secondary" routerLink="/incomes" [queryParams]="{ nuevo: 1 }">
+      <cf-icon name="plus" [size]="18" [strokeWidth]="2" />
+      Ingreso
+    </a>
+    <a class="cf-btn cf-btn--primary" routerLink="/expenses" [queryParams]="{ nuevo: 1 }">
+      <cf-icon name="plus" [size]="18" [strokeWidth]="2" />
+      Gasto
+    </a>
+  </div>
+</header>
 
-  <!-- Saldo arrastrado del mes anterior -->
-  <div class="carryover-banner" *ngIf="prevSummary">
-    <div class="carryover-item">
-      <span class="carryover-lbl">Saldo {{ prevMonthName }}</span>
-      <span class="carryover-val" [class.text-success]="prevMonthBalance >= 0" [class.text-danger]="prevMonthBalance < 0">
-        {{ formatCurrency(prevMonthBalance) }}
+@if (loading()) {
+  <p class="state" role="status">Cargando tu resumen…</p>
+} @else if (failed()) {
+  <div class="cf-card state state--error" role="alert">
+    <p>No pudimos cargar tu resumen.</p>
+    <button type="button" class="cf-btn cf-btn--secondary" (click)="load()">Reintentar</button>
+  </div>
+} @else {
+  @if (isCurrentMonth() && pendingRecurring().length > 0) {
+    <p class="notice" role="status">
+      <cf-icon name="repeat" [size]="18" />
+      <span>
+        Tienes {{ pendingRecurring().length }}
+        {{ pendingRecurring().length === 1 ? 'recurrente pendiente' : 'recurrentes pendientes' }} de confirmar este mes.
       </span>
-    </div>
-    <span class="carryover-plus">+</span>
-    <div class="carryover-item">
-      <span class="carryover-lbl">Este mes ({{ monthName }})</span>
-      <span class="carryover-val" [class.text-success]="balance >= 0" [class.text-danger]="balance < 0">
-        {{ formatCurrency(balance) }}
+      <a class="cf-link" routerLink="/recurring">Ver recurrentes</a>
+    </p>
+  }
+
+  <section class="top" aria-label="Saldo del mes">
+    <div class="avail">
+      <div class="avail__head">
+        <span class="avail__title">{{ isCurrentMonth() ? 'Disponible hoy' : 'Disponible al cierre' }}</span>
+        <span class="avail__formula">Saldo anterior + ingresos − gastos pagados</span>
+      </div>
+      <span class="cf-num avail__value" [class.avail__value--neg]="avail().available < 0">
+        {{ avail().available < 0 ? '− ' : '' }}{{ formatMoney(avail().available) }}
       </span>
-    </div>
-    <span class="carryover-plus">=</span>
-    <div class="carryover-item carryover-total-item">
-      <span class="carryover-lbl">Total disponible</span>
-      <span class="carryover-val carryover-total-val" [class.text-success]="totalDisponible >= 0" [class.text-danger]="totalDisponible < 0">
-        {{ formatCurrency(totalDisponible) }}
-      </span>
-    </div>
-  </div>
-
-  <!-- Alerta recurrentes pendientes -->
-  <div *ngIf="pendingRecurring.length" class="alert-banner">
-    <span>🔄 Tienes {{ pendingRecurring.length }} gasto(s) recurrente(s) pendientes de confirmar este mes.</span>
-    <a routerLink="/recurring" class="btn btn-sm btn-outline">Ver ahora</a>
-  </div>
-
-  <!-- KPI Cards -->
-  <div class="stat-cards">
-    <div class="stat-card">
-      <div class="stat-label">Ingresos del mes</div>
-      <div class="stat-value text-success">{{ formatCurrency(summary.totalIncomes) }}</div>
-    </div>
-
-    <div class="stat-card">
-      <div class="stat-label">Gastos totales</div>
-      <div class="stat-value text-danger">{{ formatCurrency(totalGastado) }}</div>
-      <div class="stat-breakdown">
-        <span class="breakdown-chip">Regulares: {{ formatCurrency(summary.totalExpenses) }}</span>
-        <span class="breakdown-plus">+</span>
-        <span class="breakdown-chip agenda-chip">Agenda: {{ formatCurrency(agendaTotalPaid) }}</span>
-      </div>
-    </div>
-
-    <div class="stat-card">
-      <div class="stat-label">{{ prevSummary ? 'Total disponible' : 'Balance disponible' }}</div>
-      <div class="stat-value" [class.text-success]="totalDisponible >= 0" [class.text-danger]="totalDisponible < 0">
-        {{ formatCurrency(totalDisponible) }}
-      </div>
-      <div class="stat-breakdown" *ngIf="prevSummary && prevMonthBalance !== 0">
-        <span class="breakdown-chip">{{ prevMonthName }}: {{ formatCurrency(prevMonthBalance) }}</span>
-        <span class="breakdown-plus">+</span>
-        <span class="breakdown-chip">{{ monthName }}: {{ formatCurrency(balance) }}</span>
-      </div>
-      <div class="stat-change" *ngIf="agendaTotalPending > 0">
-        <span class="text-muted">Si paga todo: </span>
-        <span [class.text-success]="(totalDisponible - agendaTotalPending) >= 0" [class.text-danger]="(totalDisponible - agendaTotalPending) < 0">
-          {{ formatCurrency(totalDisponible - agendaTotalPending) }}
-        </span>
-      </div>
-    </div>
-
-    <div class="stat-card" *ngIf="summary.budget.budget">
-      <div class="stat-label">Presupuesto</div>
-      <div class="stat-value">{{ usagePercent }}%</div>
-      <div class="progress-bar mt-8">
-        <div class="progress-fill" [class]="usageClass" [style.width.%]="usagePercent > 100 ? 100 : usagePercent"></div>
-      </div>
-      <div class="stat-change text-muted">
-        Restante: {{ formatCurrency(summary.budget.remaining ?? 0) }}
-      </div>
-    </div>
-  </div>
-
-  <!-- Agenda KPI Cards -->
-  <div class="stat-cards" *ngIf="agendaBills.length > 0">
-    <div class="stat-card agenda-pending-card">
-      <div class="stat-label">Agenda · Pendiente</div>
-      <div class="stat-value">{{ formatCurrency(agendaTotalPending) }}</div>
-      <div class="stat-change text-muted">{{ agendaPending.length }} pago(s) por cubrir</div>
-    </div>
-    <div class="stat-card agenda-paid-card">
-      <div class="stat-label">Agenda · Pagado</div>
-      <div class="stat-value">{{ formatCurrency(agendaTotalPaid) }}</div>
-      <div class="stat-change text-muted">{{ agendaPaid.length }} pago(s) cubiertos</div>
-    </div>
-    <div class="stat-card" style="grid-column: span 2">
-      <div class="stat-label">Progreso de pagos del mes</div>
-      <div class="progress-bar mt-8">
-        <div class="progress-fill success" [style.width.%]="agendaPercent"></div>
-      </div>
-      <div class="stat-change text-muted mt-4">{{ agendaPercent }}% completado · Total {{ formatCurrency(agendaTotal) }}</div>
-    </div>
-  </div>
-
-  <!-- Agenda: pagos del mes por fecha -->
-  <div class="card agenda-card mb-16" *ngIf="agendaBills.length > 0">
-    <div class="d-flex justify-between align-center mb-16">
-      <h3 class="card-title">📅 Pagos del mes por fecha</h3>
-      <a routerLink="/agenda" class="btn btn-ghost btn-sm">Ver todos →</a>
-    </div>
-    <div class="agenda-list">
-      <div *ngFor="let bill of agendaSorted"
-           class="agenda-row"
-           [class.agenda-paid]="bill.status === 'paid'"
-           [class.agenda-overdue]="isOverdue(bill)"
-           [class.agenda-today]="isDueToday(bill)">
-        <div class="agenda-day">
-          <span class="day-num">{{ bill.dueDay }}</span>
-          <span class="day-tag"
-                [class.tag-overdue]="isOverdue(bill)"
-                [class.tag-today]="isDueToday(bill)"
-                [class.tag-paid]="bill.status === 'paid'">
-            {{ isOverdue(bill) ? 'Venc.' : isDueToday(bill) ? 'Hoy' : bill.status === 'paid' ? 'OK' : 'día' }}
-          </span>
+      <dl class="avail__parts">
+        <div>
+          <dt>Saldo de {{ prevMonthName() }}</dt>
+          <dd class="cf-num">{{ previousBalance() < 0 ? '− ' : '' }}{{ formatMoney(previousBalance()) }}</dd>
         </div>
-        <div class="cat-dot" [style.background]="billCatColor(bill)"></div>
-        <div class="agenda-info">
-          <span class="agenda-name">{{ bill.name }}</span>
-          <span class="agenda-cat text-muted">{{ billCatName(bill) }}<span *ngIf="bill.isRecurring"> · 🔄</span></span>
+        <div>
+          <dt>Ingresos</dt>
+          <dd class="cf-num">+ {{ formatMoney(incomesTotal()) }}</dd>
         </div>
-        <span class="agenda-amount" [class.text-muted]="bill.status === 'paid'">{{ formatCurrency(bill.amount) }}</span>
-        <button class="btn btn-sm"
-                [class.btn-success]="bill.status === 'pending'"
-                [class.btn-ghost]="bill.status === 'paid'"
-                (click)="toggleBill(bill)"
-                [title]="bill.status === 'paid' ? 'Deshacer' : 'Marcar pagado'">
-          {{ bill.status === 'paid' ? '↩' : '✓' }}
-        </button>
+        <div>
+          <dt>Gastos pagados</dt>
+          <dd class="cf-num">− {{ formatMoney(paidTotal()) }}</dd>
+        </div>
+      </dl>
+      <p class="avail__after">
+        Si pagas todo lo pendiente quedarías en
+        <strong class="cf-num">{{ avail().afterPending < 0 ? '− ' : '' }}{{ formatMoney(avail().afterPending) }}</strong>
+      </p>
+    </div>
+
+    <div class="pair">
+      <cf-kpi-card
+        label="Ingresos del mes"
+        tone="positive"
+        [value]="formatMoney(incomesTotal())"
+        [hint]="incomeCount() + (incomeCount() === 1 ? ' ingreso registrado' : ' ingresos registrados')"
+      />
+      <cf-kpi-card
+        label="Gastos del mes"
+        [value]="formatMoney(paidTotal())"
+        [hint]="'Del día a día ' + formatMoney(regularTotal()) + ' · Agenda ' + formatMoney(totals().paid)"
+      />
+    </div>
+
+    <div class="progress">
+      <div class="progress__head">
+        <span>Pagos del mes</span>
+        <span class="cf-num">{{ totals().paidCount }} de {{ totals().count }}</span>
       </div>
+      <div class="progress__pct"><span class="cf-num">{{ totals().percent }}%</span> cubierto</div>
+      <cf-progress-bar [value]="totals().percent" label="Avance de pagos" />
+      <dl class="progress__parts">
+        <div><dt>Pendiente</dt><dd class="cf-num">{{ formatMoney(totals().pending) }}</dd></div>
+        <div><dt>Pagado</dt><dd class="cf-num">{{ formatMoney(totals().paid) }}</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <div class="cols">
+    <section id="rs-list" class="cf-card panel" role="tabpanel" aria-labelledby="rs-agenda">
+      <div class="panel__head">
+        <h2 id="rs-agenda" class="panel__title">Agenda de pagos</h2>
+        <a class="cf-link" routerLink="/agenda">Ver agenda completa</a>
+      </div>
+      <cf-segmented label="Filtrar pagos" controls="rs-list" [options]="tabOptions()" [(value)]="tab" />
+      @if (agendaRows().length === 0) {
+        <p class="state" role="status">{{ emptyText }}</p>
+      } @else {
+        <ul class="list">
+          @for (bill of agendaRows(); track bill._id) {
+            <li class="item">
+              <span class="item__date" [class]="'item__date--' + state(bill)">
+                <span class="cf-num item__day">{{ bill.dueDay }}</span>
+                <span class="item__mon">{{ dayText(bill) }}</span>
+              </span>
+              <span class="item__body">
+                <span class="item__name">{{ bill.name }}</span>
+                <span class="item__meta">
+                  {{ catName(bill) }}
+                  @if (bill.isRecurring) {
+                    · Mensual
+                  }
+                </span>
+              </span>
+              <span class="item__state" [class]="'item__state--' + state(bill)">{{ label(bill) }}</span>
+              <span class="cf-num item__amount">{{ formatMoney(bill.amount) }}</span>
+              <button
+                type="button"
+                class="cf-btn cf-btn--sm"
+                [class.cf-btn--primary]="bill.status !== 'paid'"
+                [class.cf-btn--secondary]="bill.status === 'paid'"
+                [disabled]="busyId() === bill._id"
+                [attr.aria-label]="(bill.status === 'paid' ? 'Deshacer pago de ' : 'Marcar pagado: ') + bill.name"
+                (click)="togglePaid(bill)"
+              >
+                {{ bill.status === 'paid' ? 'Deshacer' : 'Marcar pagado' }}
+              </button>
+            </li>
+          }
+        </ul>
+        @if (agendaGroups().length > 0 && counts()[tab()] > agendaRows().length) {
+          <a class="cf-link more" routerLink="/agenda">Ver los {{ counts()[tab()] }} pagos</a>
+        }
+      }
+    </section>
+
+    <div class="stack">
+      <section class="cf-card panel" aria-labelledby="rs-cat">
+        <div class="panel__head">
+          <h2 id="rs-cat" class="panel__title">Por categoría</h2>
+          <span class="panel__hint">Comprometido del mes</span>
+        </div>
+        @if (commitments().length === 0) {
+          <p class="state" role="status">Sin gastos ni pagos este mes.</p>
+        } @else {
+          <ul class="bars">
+            @for (c of commitments(); track c.id) {
+              <li>
+                <div class="bars__row"><span>{{ c.name }}</span><span class="cf-num">{{ formatMoney(c.amount) }}</span></div>
+                <div class="bars__track" aria-hidden="true"><div class="bars__fill" [style.width.%]="c.share" [style.background]="c.color"></div></div>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      <section class="cf-card panel" aria-labelledby="rs-mov">
+        <div class="panel__head">
+          <h2 id="rs-mov" class="panel__title">Últimos movimientos</h2>
+          <a class="cf-link" routerLink="/expenses">Ver todos</a>
+        </div>
+        @if (recent().length === 0) {
+          <p class="state" role="status">Aún no hay movimientos este mes.</p>
+        } @else {
+          <ul class="list">
+            @for (m of recent(); track m.id) {
+              <li class="item">
+                <span class="item__sign" [class.item__sign--in]="m.kind === 'income'" aria-hidden="true">{{ m.kind === 'income' ? '+' : '−' }}</span>
+                <span class="item__body">
+                  <span class="item__name">{{ m.name }}</span>
+                  <span class="item__meta">{{ movementMeta(m) }}</span>
+                </span>
+                <span class="cf-num item__amount" [class.item__amount--in]="m.kind === 'income'">
+                  {{ m.kind === 'income' ? '+' : '−' }} {{ formatMoney(m.amount) }}
+                </span>
+              </li>
+            }
+          </ul>
+        }
+      </section>
     </div>
   </div>
 
-  <!-- Charts -->
-  <div class="charts-grid">
-    <div class="card">
-      <h3 class="card-title">Gastos por categoría</h3>
-      <div *ngIf="summary.byCategory?.length; else noData">
-        <canvas #donutCanvas></canvas>
+  <section class="cf-card panel" aria-labelledby="rs-year">
+    <div class="panel__head">
+      <h2 id="rs-year" class="panel__title">Ingresos vs. gastos {{ year() }}</h2>
+      <div class="legend">
+        <span><i class="legend__dot legend__dot--in"></i>Ingresos</span>
+        <span><i class="legend__dot legend__dot--out"></i>Gastos</span>
       </div>
-      <ng-template #noData>
-        <div class="empty-state">
-          <div class="empty-icon">🍩</div>
-          <h3>Sin gastos este mes</h3>
-        </div>
-      </ng-template>
     </div>
-
-    <div class="card">
-      <h3 class="card-title">Ingresos vs Gastos {{ year }}</h3>
-      <canvas #barCanvas></canvas>
-    </div>
-  </div>
-
-  <!-- Recent transactions -->
-  <div class="recent-grid">
-    <div class="card">
-      <div class="d-flex justify-between align-center mb-16">
-        <h3 class="card-title">Últimos gastos</h3>
-        <a routerLink="/expenses" class="btn btn-ghost btn-sm">Ver todos →</a>
-      </div>
-      <div *ngIf="recentExpenses.length; else noExp">
-        <div *ngFor="let exp of recentExpenses" class="transaction-row">
-          <div class="cat-dot" [style.background]="getCategoryColor(exp)"></div>
-          <div class="tx-info">
-            <span class="tx-desc">{{ exp.description }}</span>
-            <span class="tx-meta">{{ getCategoryName(exp) }} · {{ exp.date | date:'d MMM' }}</span>
+    <div class="year" role="img" [attr.aria-label]="yearAria()">
+      @for (b of bars(); track b.month) {
+        <div class="year__col" [attr.title]="b.label + ': ingresos ' + formatMoney(b.incomes) + ', gastos ' + formatMoney(b.expenses)">
+          <div class="year__bars">
+            <span class="year__bar year__bar--in" [style.height.%]="b.incomesPct"></span>
+            <span class="year__bar year__bar--out" [style.height.%]="b.expensesPct"></span>
           </div>
-          <span class="tx-amount text-danger">- {{ formatCurrency(exp.amount) }}</span>
+          <span class="year__label" aria-hidden="true">{{ b.label }}</span>
         </div>
-      </div>
-      <ng-template #noExp>
-        <p class="text-muted text-center mt-16">Sin gastos este mes</p>
-      </ng-template>
+      }
     </div>
-
-    <div class="card">
-      <div class="d-flex justify-between align-center mb-16">
-        <h3 class="card-title">Últimos ingresos</h3>
-        <a routerLink="/incomes" class="btn btn-ghost btn-sm">Ver todos →</a>
-      </div>
-      <div *ngIf="recentIncomes.length; else noInc">
-        <div *ngFor="let inc of recentIncomes" class="transaction-row">
-          <div class="cat-dot" style="background: #22c55e"></div>
-          <div class="tx-info">
-            <span class="tx-desc">{{ inc.description }}</span>
-            <span class="tx-meta">{{ inc.date | date:'d MMM' }}</span>
-          </div>
-          <span class="tx-amount text-success">+ {{ formatCurrency(inc.amount) }}</span>
-        </div>
-      </div>
-      <ng-template #noInc>
-        <p class="text-muted text-center mt-16">Sin ingresos este mes</p>
-      </ng-template>
-    </div>
-  </div>
-
-</ng-container>
+  </section>
+}

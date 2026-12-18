@@ -1,0 +1,134 @@
+:host {
+  position: fixed;
+  inset: 0;
+  z-index: var(--cf-z-dialog);
+}
+
+.cf-dialog__backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--cf-backdrop);
+  overflow-y: auto;
+  animation: cf-fade 0.16s ease-out;
+}
+
+.cf-dialog {
+  width: 100%;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px;
+  border-radius: var(--cf-radius-panel);
+  background: var(--cf-surface);
+  color: var(--cf-text);
+  box-shadow: var(--cf-shadow-overlay);
+  animation: cf-pop 0.18s ease-out;
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.cf-dialog--alert {
+  gap: 16px;
+  padding: 26px;
+}
+
+.cf-dialog__handle {
+  display: none;
+}
+
+.cf-dialog__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+// Solo queda el título para lectores de pantalla: sin hueco visual.
+.cf-dialog__header--hidden {
+  height: 0;
+  margin-bottom: -18px;
+}
+
+.cf-dialog__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cf-dialog__title {
+  font-size: 24px;
+}
+
+.cf-dialog__desc {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--cf-text-2);
+}
+
+.cf-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+
+  &:empty {
+    display: none;
+  }
+}
+
+// Hoja inferior en móvil (§7): radio 26px arriba, asa, máx. 92% de alto, scroll interno.
+@media (max-width: 767.98px) {
+  .cf-dialog__backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .cf-dialog {
+    max-width: none !important;
+    max-height: 92dvh;
+    padding: 10px 16px calc(24px + var(--cf-safe-bottom));
+    border-radius: var(--cf-radius-sheet) var(--cf-radius-sheet) 0 0;
+    box-shadow: none;
+    animation: cf-slide-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .cf-dialog__handle {
+    display: block;
+    align-self: center;
+    flex: none;
+    width: 40px;
+    height: 5px;
+    margin-bottom: -4px;
+    border-radius: var(--cf-radius-pill);
+    background: var(--cf-border);
+  }
+}
+
+@keyframes cf-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes cf-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@keyframes cf-slide-up {
+  from {
+    transform: translateY(100%);
+  }
+}

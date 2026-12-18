@@ -1,8 +1,8 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { BehaviorSubject, Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { Notification } from '../models';
+import { Notification, NotificationPrefs } from '../models';
 
 @Injectable({ providedIn: 'root' })
 export class NotificationsService {
@@ -11,8 +11,8 @@ export class NotificationsService {
 
   constructor(private http: HttpClient) {}
 
-  getAll(): Observable<Notification[]> {
-    return this.http.get<Notification[]>(this.base);
+  getAll(filter: 'all' | 'unread' = 'all'): Observable<Notification[]> {
+    return this.http.get<Notification[]>(this.base, { params: new HttpParams().set('filter', filter) });
   }
 
   getUnreadCount(): Observable<{ count: number }> {
@@ -21,18 +21,26 @@ export class NotificationsService {
     );
   }
 
+  /** Marca una como leída y renueva el contador de la campana con el valor del servidor. */
   markRead(id: string): Observable<void> {
-    return this.http.patch<void>(`${this.base}/${id}/read`, {}).pipe(
-      tap(() => {
-        const current = this.unreadCount$.value;
-        if (current > 0) this.unreadCount$.next(current - 1);
-      }),
+    return this.http.patch<void>(`${this.base}/${id}/read`, {}).pipe(tap(() => this.refreshCount()));
+  }
+
+  markAllRead(): Observable<{ updated: number }> {
+    return this.http.post<{ updated: number }>(`${this.base}/read-all`, {}).pipe(
+      tap(() => this.unreadCount$.next(0)),
     );
   }
 
-  markAllRead(): Observable<void> {
-    return this.http.patch<void>(`${this.base}/read-all`, {}).pipe(
-      tap(() => this.unreadCount$.next(0)),
-    );
+  getPreferences(): Observable<NotificationPrefs> {
+    return this.http.get<NotificationPrefs>(`${this.base}/preferences`);
+  }
+
+  updatePreferences(changes: Partial<NotificationPrefs>): Observable<NotificationPrefs> {
+    return this.http.put<NotificationPrefs>(`${this.base}/preferences`, changes);
+  }
+
+  private refreshCount(): void {
+    this.getUnreadCount().subscribe({ error: () => undefined });
   }
 }

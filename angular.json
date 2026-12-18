@@ -10,14 +10,7 @@
       "projectType": "application",
       "schematics": {
         "@schematics/angular:component": {
-          "style": "scss",
-          "standalone": false
-        },
-        "@schematics/angular:directive": {
-          "standalone": false
-        },
-        "@schematics/angular:pipe": {
-          "standalone": false
+          "style": "scss"
         }
       },
       "root": "",
@@ -40,6 +33,8 @@
               }
             ],
             "styles": [
+              "node_modules/@fontsource-variable/geist/wght.css",
+              "node_modules/@fontsource-variable/bricolage-grotesque/wght.css",
               "src/styles.scss"
             ]
           },
@@ -104,6 +99,8 @@
               }
             ],
             "styles": [
+              "node_modules/@fontsource-variable/geist/wght.css",
+              "node_modules/@fontsource-variable/bricolage-grotesque/wght.css",
               "src/styles.scss"
             ]
           }

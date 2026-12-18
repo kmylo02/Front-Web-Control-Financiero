@@ -27,6 +27,16 @@ export class BillItemsService {
     return this.http.patch<BillItem>(`${this.base}/${id}/toggle`, {});
   }
 
+  /** Marcar pagado o deshacer. Idempotente: no depende del estado que tenía la pantalla. */
+  setPaid(id: string, paid: boolean): Observable<BillItem> {
+    return this.http.patch<BillItem>(`${this.base}/${id}/paid`, { paid });
+  }
+
+  /** "Traer recurrentes": copia a este mes los pagos recurrentes del mes anterior que falten. */
+  bringRecurring(year: number, month: number): Observable<{ copied: number }> {
+    return this.http.post<{ copied: number }>(`${this.base}/bring-recurring`, { year, month });
+  }
+
   delete(id: string): Observable<void> {
     return this.http.delete<void>(`${this.base}/${id}`);
   }

@@ -1,8 +1,20 @@
+export type ThemePreference = 'light' | 'dark' | 'system';
+
+export const THEME_PREFERENCES: readonly ThemePreference[] = ['light', 'dark', 'system'];
+
 export interface User {
   id: string;
   name: string;
   email: string;
   currency: string;
+  /** Opcional: sesiones guardadas antes del rediseño no lo traen. */
+  themePreference?: ThemePreference;
+  /** true si falta aceptar la versión vigente de términos y privacidad. Opcional: sesiones guardadas antes no lo traen. */
+  mustAcceptTerms?: boolean;
+}
+
+export interface UserPreferences {
+  themePreference: ThemePreference;
 }
 
 export interface AuthResponse {
@@ -17,6 +29,11 @@ export interface Category {
   icon: string;
   color: string;
   isDefault: boolean;
+  /** Las categorías no se borran: se inactivan. Ausente en datos anteriores a la migración = activa. */
+  isActive?: boolean;
+  inactivatedAt?: string | null;
+  /** Movimientos que la usan (solo en GET /categories). */
+  usageCount?: number;
 }
 
 export interface Expense {
@@ -71,15 +88,22 @@ export interface Budget {
 
 export interface BudgetSummary {
   budget: Budget | null;
+  /** Todo lo gastado: movimientos más pagos de agenda pagados. */
   totalSpent: number;
+  /** Lo que falta por pagar en la agenda del mes. */
+  totalPending: number;
+  projected: number;
   remaining: number | null;
   usagePercent: number | null;
+  projectedPercent: number | null;
   categoryBreakdown: {
-    categoryId: Category;
+    categoryId: Category | null;
     limit: number;
     spent: number;
+    pending: number;
     remaining: number;
     usagePercent: number;
+    projectedPercent: number;
   }[];
 }
 
@@ -88,6 +112,7 @@ export interface MonthlySummary {
   month: number;
   totalExpenses: number;
   agendaTotalPaid: number;
+  agendaTotalPending: number;
   totalGastado: number;
   totalIncomes: number;
   balance: number;
@@ -97,9 +122,13 @@ export interface MonthlySummary {
 
 export interface MonthData {
   month: number;
+  /** Gastos totales del mes: movimientos más pagos de agenda pagados. */
   expenses: number;
+  movementExpenses: number;
+  agendaPaid: number;
   incomes: number;
   balance: number;
+  savingsRate: number | null;
 }
 
 export interface YearlySummary {
@@ -108,6 +137,8 @@ export interface YearlySummary {
   totalExpenses: number;
   totalIncomes: number;
   balance: number;
+  savingsRate: number | null;
+  activeMonths: number;
   averageMonthlyExpense: number;
   averageMonthlyIncome: number;
 }
@@ -119,14 +150,7 @@ export interface MonthComparison {
   changes: { expensesVsPreviousMonth: number | null; expensesVsLastYear: number | null };
 }
 
-export interface Notification {
-  _id: string;
-  type: string;
-  title: string;
-  message: string;
-  read: boolean;
-  createdAt: string;
-}
+export type { AppNotification as Notification, NotificationPrefs } from '../utils/notifications';
 
 export interface BillItem {
   _id: string;

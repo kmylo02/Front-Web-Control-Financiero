@@ -1,127 +1,167 @@
-import { Component, OnInit, OnDestroy, ViewChild, ElementRef } from '@angular/core';
-import { NgIf, NgFor } from '@angular/common';
-import { Chart, registerables } from 'chart.js';
-import { forkJoin } from 'rxjs';
+import { ChangeDetectionStrategy, Component, ElementRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Title } from '@angular/platform-browser';
+import { MonthComparison, YearlySummary } from '../../core/models';
+import { DialogService } from '../../core/services/dialog.service';
 import { ReportsService } from '../../core/services/reports.service';
-import { YearlySummary, MonthComparison, MONTH_NAMES } from '../../core/models';
+import { dayRef } from '../../core/utils/agenda';
+import { formatMoney } from '../../core/utils/movements';
+import {
+  MONTH_FULL,
+  ReportMonth,
+  ReportYear,
+  chartScale,
+  compareWithPrevious,
+  defaultMonth,
+  isCurrentMonth,
+  monthsCsv,
+  rateText,
+  signedMoney,
+  tableRows,
+} from '../../core/utils/reports';
+import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
+import { IconComponent } from '../../shared/ui/icon.component';
+import { KpiCardComponent } from '../../shared/ui/kpi-card.component';
+import { SegmentOption, SegmentedComponent } from '../../shared/ui/segmented.component';
 
-Chart.register(...registerables);
-
+/**
+ * Reportes (§5): KPIs del año y tasa de ahorro, gráfico mes a mes que al tocarlo actualiza el
+ * detalle y la comparación con el mes anterior, y tabla mensual. Los pagos de agenda pagados
+ * cuentan como gastos del mes (§9.2).
+ */
 @Component({
   selector: 'app-reports',
   templateUrl: './reports.component.html',
   styleUrls: ['./reports.component.scss'],
-  imports: [NgIf, NgFor],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [EmptyStateComponent, IconComponent, KpiCardComponent, SegmentedComponent],
 })
-export class ReportsComponent implements OnInit, OnDestroy {
-  @ViewChild('lineCanvas', { static: false }) lineCanvasRef?: ElementRef<HTMLCanvasElement>;
-  @ViewChild('barCanvas',  { static: false }) barCanvasRef?:  ElementRef<HTMLCanvasElement>;
+export class ReportsComponent implements OnInit {
+  private readonly api = inject(ReportsService);
+  private readonly dialog = inject(DialogService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  loading            = true;
-  loadingComparison  = false;
-  today              = new Date();
-  year               = this.today.getFullYear();
-  month              = this.today.getMonth() + 1;
+  protected readonly formatMoney = formatMoney;
+  protected readonly signedMoney = signedMoney;
+  protected readonly rateText = rateText;
+  protected readonly monthNames = MONTH_FULL;
 
-  get monthName() { return MONTH_NAMES[this.month - 1]; }
+  protected readonly today = dayRef();
+  protected readonly year = signal(this.today.year);
+  protected readonly yearOptions: SegmentOption[] = [this.today.year - 2, this.today.year - 1, this.today.year].map(y => ({
+    value: String(y),
+    label: String(y),
+  }));
 
-  yearly:     YearlySummary   | null = null;
-  comparison: MonthComparison | null = null;
-  yearComp:   any = null;
+  protected readonly data = signal<ReportYear | null>(null);
+  protected readonly loading = signal(true);
+  protected readonly loadFailed = signal(false);
+  private loadSeq = 0;
 
-  private lineChart?: Chart;
-  private barChart?:  Chart;
+  protected readonly sel = signal(this.today.month);
+  protected readonly lastYear = signal<MonthComparison | null>(null);
+  private compareSeq = 0;
 
-  constructor(private reportsService: ReportsService) {}
+  protected readonly months = computed<ReportMonth[]>(() => this.data()?.months ?? []);
+  protected readonly hasData = computed(() => this.months().some(m => m.incomes > 0 || m.expenses > 0));
+  protected readonly chart = computed(() => chartScale(this.months()));
+  protected readonly rows = computed(() => tableRows(this.months()));
+  protected readonly detail = computed(() => this.months()[this.sel() - 1] ?? null);
+  protected readonly inProgress = computed(() => isCurrentMonth(this.year(), this.sel(), this.today));
+  protected readonly comparison = computed(() => compareWithPrevious(this.months(), this.sel(), this.inProgress()));
+  protected readonly selName = computed(() => MONTH_FULL[this.sel() - 1]);
+  protected readonly prevName = computed(() => (this.sel() > 1 ? MONTH_FULL[this.sel() - 2] : ''));
+  /** Cuántos meses lleva el año: "Enero a octubre". */
+  protected readonly span = computed(() => {
+    const active = this.months().filter(m => m.incomes > 0 || m.expenses > 0).map(m => m.month);
+    if (active.length === 0) return 'Sin datos todavía';
+    const first = MONTH_FULL[active[0] - 1];
+    const last = MONTH_FULL[active[active.length - 1] - 1];
+    return first === last ? first : `${first} a ${last.toLowerCase()}`;
+  });
+  /** Comparación con el mismo mes del año anterior (la devuelve la API). */
+  protected readonly yearAgo = computed(() => {
+    const c = this.lastYear();
+    if (!c || c.sameMonthLastYear.totalGastado <= 0) return null;
+    return { total: c.sameMonthLastYear.totalGastado, change: c.changes.expensesVsLastYear };
+  });
 
-  ngOnInit(): void { this.loadAll(); }
-
-  ngOnDestroy(): void {
-    this.lineChart?.destroy();
-    this.barChart?.destroy();
+  constructor(title: Title) {
+    title.setTitle('Reportes · Control Financiero');
   }
 
-  changeMonth(dir: number): void {
-    this.month += dir;
-    if (this.month > 12) { this.month = 1; this.year++; this.loadAll(); }
-    else if (this.month < 1) { this.month = 12; this.year--; this.loadAll(); }
-    else { this.loadComparison(); }
+  ngOnInit(): void {
+    this.load();
   }
 
-  private loadAll(): void {
-    this.loading = true;
-    forkJoin({
-      yearly:     this.reportsService.getYearly(this.year),
-      comparison: this.reportsService.compareMonths(this.year, this.month),
-      yearComp:   this.reportsService.yearComparison(this.year),
-    }).subscribe({
-      next: ({ yearly, comparison, yearComp }) => {
-        this.yearly = yearly; this.comparison = comparison; this.yearComp = yearComp;
-        this.loading = false;
-        setTimeout(() => this.buildCharts(yearly, yearComp), 0);
+  protected load(): void {
+    const seq = ++this.loadSeq;
+    this.loading.set(true);
+    this.loadFailed.set(false);
+    this.api.getYearly(this.year()).subscribe({
+      next: (y: YearlySummary) => {
+        if (seq !== this.loadSeq) return;
+        this.data.set(y as unknown as ReportYear);
+        const current = this.year() === this.today.year ? this.today.month : null;
+        this.sel.set(defaultMonth(y.months as unknown as ReportMonth[], current));
+        this.loading.set(false);
+        this.revealSelected();
+        this.loadYearAgo();
       },
-      error: () => { this.loading = false; },
+      error: () => {
+        if (seq !== this.loadSeq) return;
+        this.loading.set(false);
+        this.loadFailed.set(true);
+      },
     });
   }
 
-  private loadComparison(): void {
-    this.loadingComparison = true;
-    this.reportsService.compareMonths(this.year, this.month).subscribe({
-      next: (comparison) => { this.comparison = comparison; this.loadingComparison = false; },
-      error: () => { this.loadingComparison = false; },
+  /** En pantallas angostas el gráfico se desplaza: el mes elegido queda a la vista. */
+  private revealSelected(): void {
+    setTimeout(() => {
+      const chart = this.host.nativeElement.querySelector<HTMLElement>('.chart__scroll');
+      const bar = chart?.querySelector<HTMLElement>('.bar--on');
+      if (chart && bar) chart.scrollLeft = bar.offsetLeft - chart.clientWidth / 2 + bar.offsetWidth / 2;
+    }, 0);
+  }
+
+  protected pickYear(value: string): void {
+    const year = Number(value);
+    if (year === this.year()) return;
+    this.year.set(year);
+    ++this.compareSeq; // descarta una comparación del año anterior que aún esté en vuelo
+    this.lastYear.set(null);
+    this.load();
+  }
+
+  protected pickMonth(month: number): void {
+    this.sel.set(month);
+    this.loadYearAgo();
+  }
+
+  private loadYearAgo(): void {
+    const seq = ++this.compareSeq;
+    this.lastYear.set(null);
+    this.api.compareMonths(this.year(), this.sel()).subscribe({
+      next: c => {
+        if (seq === this.compareSeq) this.lastYear.set(c);
+      },
+      // La comparación anual es un extra: si falla, el resto de la pantalla sigue.
+      error: () => undefined,
     });
   }
 
-  private buildCharts(yearly: YearlySummary, yearComp: any): void {
-    const labels = MONTH_NAMES.map(m => m.substring(0, 3));
-
-    if (this.lineCanvasRef) {
-      this.lineChart?.destroy();
-      this.lineChart = new Chart(this.lineCanvasRef.nativeElement, {
-        type: 'line',
-        data: {
-          labels,
-          datasets: [{
-            label: 'Balance ' + this.year,
-            data: yearly.months.map(m => m.balance),
-            borderColor: '#6366f1',
-            backgroundColor: 'rgba(99,102,241,.1)',
-            fill: true, tension: 0.4, pointRadius: 4,
-          }],
-        },
-        options: {
-          responsive: true,
-          plugins: { legend: { position: 'top' } },
-          scales: { y: { beginAtZero: true } },
-        },
-      });
-    }
-
-    if (this.barCanvasRef && yearComp?.previousYear) {
-      this.barChart?.destroy();
-      this.barChart = new Chart(this.barCanvasRef.nativeElement, {
-        type: 'bar',
-        data: {
-          labels,
-          datasets: [
-            { label: `Gastos ${this.year}`,     data: yearly.months.map(m => m.expenses), backgroundColor: '#ef4444', borderRadius: 4 },
-            { label: `Gastos ${this.year - 1}`, data: yearComp.previousYear.months.map((m: any) => m.expenses), backgroundColor: '#fca5a5', borderRadius: 4 },
-          ],
-        },
-        options: {
-          responsive: true,
-          plugins: { legend: { position: 'top' } },
-          scales: { y: { beginAtZero: true } },
-        },
-      });
-    }
-  }
-
-  formatCurrency(v: number): string {
-    return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(v);
-  }
-  changeSign(v: number | null): string { if (v === null) return 'N/A'; return (v > 0 ? '+' : '') + v + '%'; }
-  changeClass(v: number | null, inv = false): string {
-    if (v === null) return ''; const pos = inv ? v < 0 : v > 0; return pos ? 'text-success' : 'text-danger';
+  protected exportCsv(): void {
+    const csv = monthsCsv(this.year(), this.months());
+    // BOM para que Excel lea bien las tildes.
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `reportes-${this.year()}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    void this.dialog.success('Reporte exportado', `Se descargó reportes-${this.year()}.csv.`);
   }
 }
