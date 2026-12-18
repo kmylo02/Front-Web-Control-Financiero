@@ -48,6 +48,13 @@ describe('agenda utils', () => {
     expect(daysUntil(bill('a', 1, 10, { year: 2027, month: 1 }), TODAY)).toBe(77);
   });
 
+  it('un vencimiento del 31 en un mes corto cae el último día, no se desborda al mes siguiente', () => {
+    // Hoy es 16/10/2026: el 31 de noviembre no existe, vence el 30 (45 días), no el 1 de diciembre.
+    expect(daysUntil(bill('a', 31, 10, { month: 11 }), TODAY)).toBe(45);
+    // Febrero de 2027 (28 días): el 31 es el 28.
+    expect(daysUntil(bill('a', 31, 10, { year: 2027, month: 2 }), TODAY)).toBe(135);
+  });
+
   it('totales, conteos y avance', () => {
     const bills = [bill('a', 1, 100, { status: 'paid' }), bill('b', 10, 100), bill('c', 20, 200)];
     expect(agendaTotals(bills, TODAY)).toEqual({

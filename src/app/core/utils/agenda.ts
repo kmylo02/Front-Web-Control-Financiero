@@ -41,9 +41,13 @@ export function dayRef(now = new Date()): DayRef {
 const utc = (y: number, m: number, d: number): number => Date.UTC(y, m - 1, d);
 const DAY_MS = 86_400_000;
 
-/** Días entre hoy y la fecha de pago (negativo = ya pasó). */
+/**
+ * Días entre hoy y la fecha de pago (negativo = ya pasó). Un vencimiento del 31 cae el último
+ * día de los meses cortos, igual que en el backend (`effectiveDay`): no se desborda al mes siguiente.
+ */
 export function daysUntil(bill: Pick<AgendaBill, 'year' | 'month' | 'dueDay'>, today: DayRef): number {
-  return Math.round((utc(bill.year, bill.month, bill.dueDay) - utc(today.year, today.month, today.day)) / DAY_MS);
+  const due = Math.min(bill.dueDay, new Date(Date.UTC(bill.year, bill.month, 0)).getUTCDate());
+  return Math.round((utc(bill.year, bill.month, due) - utc(today.year, today.month, today.day)) / DAY_MS);
 }
 
 export function billState(bill: AgendaBill, today: DayRef): BillState {
